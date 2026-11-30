@@ -97,6 +97,12 @@ class RequiredDocument(_Model):
     reason: Text
 
 
+class ReportFinding(_Model):
+    subject: Text
+    finding: Text
+    evidence: list[str] = Field(default_factory=list)
+
+
 class DueDiligenceReport(BaseModel):
     """The saved report. Reports saved before 2026-11-24 carry only the opinion and reasons;
     their other fields are empty and the page says so."""
@@ -114,6 +120,7 @@ class DueDiligenceReport(BaseModel):
     history: list[str] = Field(default_factory=list)
     certificate: str | None = None
     documents_required: list[RequiredDocument] = Field(default_factory=list)
+    evidence_findings: list[ReportFinding] = Field(default_factory=list)
     prepared_on: date | None = None
     changes: list[str] = Field(default_factory=list)
 

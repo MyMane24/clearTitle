@@ -5,9 +5,9 @@ Load when the property is or was agricultural land, a layout site, a house or a 
 > Draft. To be confirmed and extended by the product owner's lawyer instructions.
 
 ## Reading a change of property type
-Compare what each transfer conveyed with what the next one conveys. The change tells you which steps happened in between, even when no deed mentions them:
+Compare what each transfer conveyed with what the next one conveys. A change identifies which approvals to check. Establish each step from the records. Record applicable evidence on the affected transfer and in the current `tax_and_approvals` check. A conversion or approval alone never creates a transfer.
 
-| Previous transfer conveyed | This transfer conveys | Steps that must have happened |
+| Previous transfer conveyed | This transfer conveys | Steps to check |
 |---|---|---|
 | Agricultural land | A plot or site | Conversion to non-agricultural use; for a site in a layout, layout approval |
 | Agricultural land or a plot | A house or building | Conversion (if it was agricultural); building plan approval; completion or occupancy |
@@ -38,3 +38,11 @@ A site, house or flat sold out of agricultural land with no conversion; a site o
 
 ## Missing documents (list each one that is not uploaded)
 The conversion order, approved layout plan, sanctioned building plan, completion certificate, occupancy certificate, joint development agreement, RERA registration, khata extract, tax receipt.
+
+## Scope of approvals and grants
+Match the developer's authority, sanctioned plan, occupancy certificate and project disclosure to the applicable parcel, phase, block, site or unit. For a restricted grant, compare the grant terms, conveyance and permission against the same survey and extent. Cite the mismatch and name the specific approval or permission still needed.
+
+A conversion order can cover a parent parcel larger than a site in the approved
+layout. When the layout and schedule link the site to the converted survey and
+hissa, the different extents describe different parcels. Flag a discrepancy when
+the site falls outside the approved area or the documents leave the link unresolved.

@@ -6,7 +6,7 @@ Load when an owner died and the property passed to heirs, by will or by intestat
 
 ## How it is proved
 - Inheritance without a will is a transfer by law. **It needs no registered deed.** Add it to the chain as a "Succession" transfer from the deceased to the heirs.
-- A death certificate and a family or surviving-members certificate are documents that report the succession. Insert the succession with insert_transfer; never record a break for it. If the heirship document is unclear or does not name every seller, record that in the succession's own record: a concern, or the one missing document that settles it.
+- A death certificate establishes who died and when. Use heirship records or a will to establish who acquired the property. When the evidence reports the ownership change, use `insert_transfer` for the succession if it is absent from the chain. Record any remaining heirship concern or required document on that succession.
 - **Intestate succession** is proved by:
   - the death certificate (who died, and when);
   - who the legal heirs are: a family tree, surviving family members certificate, legal heir certificate or succession certificate;
@@ -25,3 +25,6 @@ Load when an owner died and the property passed to heirs, by will or by intestat
 - The mutation in the heirs' names, if the revenue records do not show it.
 - A registered release deed from each heir who did not join the later transfer.
 - For a will: the will, and probate where required.
+
+## Share reconciliation
+Compare each heir's share to what the later instrument conveys. For an heir who did not sign, cite any registered release covering that person's share in this parcel. Otherwise name the unexplained share and the heirship evidence or release required.

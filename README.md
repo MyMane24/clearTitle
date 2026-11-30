@@ -446,9 +446,9 @@ clearTitle/
 ## Tests
 
 ```bash
-.\venv\Scripts\python.exe -m pytest backend/tests   # 253 tests
+.\venv\Scripts\python.exe -m pytest backend/tests
 cd frontend
-npm run test                                        # 23 tests
+npm run test
 npm run lint                                        # tsc --noEmit
 ```
 
@@ -459,6 +459,19 @@ The backend suite asserts the process guarantees against the real handlers:
 - the PDF output.
 
 Scripted models drive whole verification runs end to end with no real model calls.
+
+### Synthetic title cases
+
+From the repository root, run a fictional case through Phase A, Phase B and the PDF writer using saved OCR text:
+
+```powershell
+.\venv\Scripts\python.exe -m backend.tests.synthetic_title_run --help
+.\venv\Scripts\python.exe -m backend.tests.synthetic_title_run release-wrong-parcel
+```
+
+Add `--live` to evaluate the configured LLMs on that case. This can incur LLM charges. Both modes keep case data in memory and use zero Sarvam credits. Use the live outcome and expectation failures to review prompt behavior. The scripted suite checks the workflow and evidence gates.
+
+Add `--output-dir outputs/synthetic-live` to save the generated PDF and JSON for comparison with the case expectations. Each run gets its own directory.
 
 ---
 

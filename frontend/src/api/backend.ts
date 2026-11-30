@@ -214,6 +214,7 @@ export interface DueDiligenceReport {
   history?: string[];
   certificate?: string | null;
   documents_required?: { document: string; reason: string }[];
+  evidence_findings?: { subject: string; finding: string; evidence: string[] }[];
   prepared_on?: string | null;
   changes: string[];
 }

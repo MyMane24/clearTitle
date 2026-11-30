@@ -208,6 +208,26 @@ test('the opinion shows its reasons and what changed above the report', () => {
   order(html, ['Attention needed', 'The 2007 sale lacks GPA authority.', 'What changed since version 1', 'Report of Investigation of Title']);
 });
 
+test('the report shows recorded findings with their document page references', () => {
+  const html = render({
+    ...STATE,
+    report: {
+      ...STATE.report!,
+      evidence_findings: [{
+        subject: 'Sale of Site 14',
+        finding: 'The release covers Site 15 only.',
+        evidence: ['release.pdf, p. 2'],
+      }],
+    },
+  });
+  order(html, [
+    'Annexure: findings and evidence',
+    'Sale of Site 14',
+    'The release covers Site 15 only.',
+    'release.pdf, p. 2',
+  ]);
+});
+
 test('a report saved in the old format says so instead of an empty report', () => {
   const old: VerificationState = {
     ...STATE,

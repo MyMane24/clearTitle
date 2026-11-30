@@ -77,7 +77,8 @@ Start from the latest sale and repeat:
 - **A property that changed form.** A site may be carved from a larger survey
   number, or a house built on a plot. Follow the parent property only when the
   records connect the two (same survey number, a schedule that says "out of",
-  matching extents or boundaries). Put the change on the link where it happens.
+  matching extents or boundaries). Put a conversion or approval in
+  `related_events` on the ownership link covering that date.
 - **Several transferors.** Trace each one's share back. Their paths often meet
   at one earlier partition or inheritance.
 
@@ -168,7 +169,10 @@ explain an acquisition or its text can settle an actual ambiguity.
   related event on the link of whoever owned the property at that time. A
   lender is never an owner.
 - Conversion to non-agricultural use and layout or building approvals are
-  related events too.
+  related events too. For example, if an owner converts agricultural land and
+  later sells a site carved from it, record the conversion on that owner's
+  acquisition link and the sale as the next transfer. A release deed that
+  conveys an ownership share is a transfer.
 - Leave out entries for other properties. One registration number is one link:
   merge duplicate entries and duplicate copies of a record.
 
@@ -222,11 +226,16 @@ verification stage, not this reconstruction.
 ### 9. Write the result from earliest to latest
 
 You traced backward; the result runs forward, in date order. The first link is
-the earliest transfer you reached and the last link is the latest sale from
-step 2. Nothing comes after it.
+the earliest transfer you reached. End with the latest sale used to identify
+the property, or the latest supported ownership transfer when you used a
+fallback record in step 2.
 
 ## Safeguard
 
 Never state or imply that the chain is complete, or that title is clear,
 because the records show no contrary entry. Absence of an entry is not
 evidence of a clean chain.
+
+## Parcel and share continuity
+
+Follow each co-owner's share back to its acquisition. Match village, parent survey and hissa, site or unit, boundaries and extent wherever stated. Use a schedule or survey sketch linking a subdivision to its parent. Describe competing conveyances of the same interest in the affected link's summary. Keep them out of consecutive links unless a record connects them. State the earliest supported acquisition and gaps in historical coverage.

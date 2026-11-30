@@ -222,6 +222,12 @@ def render_pdf(report: DueDiligenceReport) -> bytes:
         ]
     else:
         story.append(_p("None.", "small"))
+    if report.evidence_findings:
+        story.append(_p("ANNEXURE: FINDINGS AND EVIDENCE", "heading"))
+        for item in report.evidence_findings:
+            story.append(_p(f"{item.subject}: {item.finding}", "small"))
+            if item.evidence:
+                story.append(_p(", ".join(item.evidence), "small"))
     story.append(_signature(report))
     doc.build(story)
     return buffer.getvalue()

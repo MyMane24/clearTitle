@@ -106,8 +106,9 @@ def test_dates_out_of_order_are_caught():
 
 def test_non_transfer_is_caught():
     ctx = context()
-    ctx.case.transfers[1].transaction.transaction_type = "Mortgage"
-    assert any("not an ownership transfer" in p for p in gates.chain_problems(ctx))
+    for label in ("Mortgage", "Charge", "Discharge", "Release of charge", "Conversion"):
+        ctx.case.transfers[1].transaction.transaction_type = label
+        assert any("not an ownership transfer" in p for p in gates.chain_problems(ctx)), label
 
 
 def test_evidence_status_must_match_sources():

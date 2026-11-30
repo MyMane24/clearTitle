@@ -3,9 +3,9 @@ Build the title chain for this case. Read every history document listed at the e
 ## Field rules
 
 - Order: `title_chain` runs from the earliest transfer you reached to the latest
-  sale. `chain_position` is 1, 2, 3 and so on, and the last link is the latest
-  sale that fixed the target property. The application draws the chain graph
-  from your links; do not write one.
+  sale used to fix the target property, or the latest supported ownership
+  transfer when the skill uses a fallback record. `chain_position` is 1, 2, 3
+  and so on. The application draws the chain graph from your links.
 - Links: every link is an ownership transfer of the target property and names
   who acquired it in `transferees`. A record you cannot connect to the target
   property is not a link.
@@ -15,7 +15,7 @@ Build the title chain for this case. Read every history document listed at the e
   association or trust is its partners, directors or trustees: before treating
   a switch between their individual names and the entity name as a gap, read the
   entity's constitution document and check whether they are the same people.
-- `property_identity`: the target property only, as fixed from the latest sale.
+- `property_identity`: the target property only, identified using the latest sale or the fallback records in the skill.
 - Identity: never output a transaction id. The application assigns ids and links
   between transfers when it saves.
 - Evidence only: fill each field from what the cited document states and leave
@@ -48,9 +48,10 @@ Build the title chain for this case. Read every history document listed at the e
   agree with `source_refs`: `corroborated` cites two or more documents,
   `register_reported` cites a history document, and `deed_reported` and
   `recital_reported` cite a title deed.
-- `related_events`: the non-transfer entries (mortgage, release, lease,
-  conversion, attachment) recorded during that link's ownership, with dates.
-  It sits on the link, beside `documented_transaction`, not inside it.
+- `related_events`: the non-transfer entries (mortgage, mortgage release, lease,
+  conversion, attachment) recorded during that link's ownership. Give each
+  event a `type`, `summary_points` (include the date when stated), and
+  `source_refs`. Put `related_events` on the link beside `documented_transaction`.
 - `missing_documents`: a top-level field only, always empty. Never put it on a
   chain link or inside documented_transaction. This phase reconstructs the chain from
   uploaded evidence; the verification stage handles document requests.

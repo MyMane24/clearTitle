@@ -23,7 +23,8 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 # Acts that never change ownership. A chain link named after one is rejected,
 # so a lender or tenant can never appear in the chain as an owner.
 _NON_TRANSFER = re.compile(
-    r"\b(mortgage|deposit of title|lease|agreement|power of attorney|attachment)\b",
+    r"\b(mortgage|deposit of title|lease|agreement|power of attorney|attachment|charge)\b"
+    r"|^(discharge|conversion)$",
     re.IGNORECASE,
 )
 

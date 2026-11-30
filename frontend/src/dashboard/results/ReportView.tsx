@@ -132,6 +132,20 @@ export function TitleReport({ report, label }: { report: DueDiligenceReport; lab
         </ol>
       ) : <p>None.</p>}
 
+      {!!report.evidence_findings?.length && (
+        <>
+          <h3>Annexure: findings and evidence</h3>
+          <ul className="cr-report-annexure">
+            {report.evidence_findings.map((item, i) => (
+              <li key={i}>
+                <b>{label(item.subject)}</b>: {label(item.finding)}
+                {!!item.evidence.length && <div>{item.evidence.join(', ')}</div>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <footer className="cr-report-sign">
         {prepared && <div><p>Date: {prepared}</p></div>}
         <div><p>To be reviewed and signed by an advocate.</p></div>

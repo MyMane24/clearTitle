@@ -15,3 +15,6 @@ RTC still in a previous owner's name; extent mismatch; government or grant land 
 
 ## Missing documents (list each one that is not uploaded)
 Mutation register extract, current RTC, survey sketch or hissa tippani.
+
+## Parcel reconciliation
+Use the mutation and survey sketch to link parent and new survey or hissa numbers. Compare extent and boundaries and request the specific extract needed to resolve any mismatch. Use RTC, mutation and khata as corroboration of parcel history and recorded holders. Establish ownership through acquisition evidence.

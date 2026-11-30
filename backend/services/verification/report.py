@@ -23,6 +23,7 @@ from backend.prompts.loader import load_prompt
 from backend.schemas.due_diligence import (
     DueDiligenceReport,
     Opinion,
+    ReportFinding,
     RequiredDocument,
     WrittenReport,
 )
@@ -83,10 +84,20 @@ def opinion_problems(case: CaseFile, opinion: Opinion) -> list[str]:
         for entry in case.documents.values()
         if entry.examination_error
     ]
-    if defects and opinion != "NOT_CLEAR":
-        return [f"The opinion must be NOT_CLEAR because {'; '.join(defects)}."]
-    if reservations and opinion == "CLEAR":
-        return [f"The opinion cannot be CLEAR because {'; '.join(reservations)}."]
+    if defects:
+        return [] if opinion == "NOT_CLEAR" else [
+            f"The opinion must be NOT_CLEAR because {'; '.join(defects)}."
+        ]
+    if any(request.status in ("open", "received") for request in case.requests):
+        reservations.append("requested evidence is still outstanding")
+    if reservations:
+        if opinion == "CLEAR_SUBJECT_TO":
+            return []
+        reason = "; ".join(reservations)
+        return [f"The opinion cannot be {opinion}. It must be CLEAR_SUBJECT_TO because {reason}. "
+                "State the outstanding conditions in the certificate."]
+    if opinion != "CLEAR":
+        return ["The opinion must be CLEAR because the Case File records no defects or conditions."]
     return []
 
 
@@ -341,9 +352,37 @@ def assemble(
         **written.model_dump(),
         version=version,
         documents_required=required_documents(case),
+        evidence_findings=report_findings(case),
         prepared_on=date.today(),
         changes=changes(previous or {}, basis(case, written.opinion)),
     )
+
+
+def report_findings(case: CaseFile) -> list[ReportFinding]:
+    """Carry recorded concerns and validated page references into the saved report."""
+    records = []
+    for transfer in case.window():
+        subject = transfer_name(transfer).capitalize()
+        if transfer.property and transfer.property.survey:
+            subject = f"{subject} ({transfer.property.survey})"
+        records.append((subject, transfer.concerns))
+    for name in SECTIONS:
+        section = case.section(name)
+        if section is not None:
+            records.append((SECTION_WORDS[name].capitalize(), section.concerns))
+    return [
+        ReportFinding(
+            subject=subject,
+            finding=concern.text,
+            evidence=list(dict.fromkeys(
+                f"{case.documents[citation.doc_id].filename}, p. {citation.page}"
+                for citation in concern.citations
+                if citation.doc_id in case.documents
+            )),
+        )
+        for subject, concerns in records
+        for concern in concerns
+    ]
 
 
 _FACT_SECTIONS = (
@@ -395,6 +434,11 @@ def report_input(case: CaseFile) -> str:
             today.append(f"- {SECTION_WORDS[name]}: not recorded")
             continue
         today.append(f"- {SECTION_WORDS[name]}: {section.note}")
+        today += [
+            f"    Evidence reviewed: {doc.name}. {doc.proves}"
+            for doc in section.documents
+            if doc.status == "found"
+        ]
         today += [f"    [{c.severity}] {c.text}" for c in section.concerns]
     needed = [f"- {item.document}: {item.reason}" for item in required_documents(case)]
     documents = []

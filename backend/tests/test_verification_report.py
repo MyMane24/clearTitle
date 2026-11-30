@@ -104,6 +104,16 @@ def test_the_opinion_must_agree_with_the_records():
     assert any("must be NOT_CLEAR" in p for p in report_problems(case, written(case)))
 
 
+def test_missing_deed_requires_a_conditional_opinion_without_a_defect():
+    case = verified(new_case_file())
+    case.transfers[-1].documents = [
+        cf.ProofDocument(name="Registered sale deed", proves="The conveyance.", status="missing")
+    ]
+    problems = report_problems(case, written(case, opinion="NOT_CLEAR"))
+    assert any("must be CLEAR_SUBJECT_TO" in problem for problem in problems)
+    assert report_problems(case, written(case, opinion="CLEAR_SUBJECT_TO")) == []
+
+
 def test_report_text_limits():
     case = verified(new_case_file())
     assert length_problems(written(case, reasons=["One.", "Two."])) == []

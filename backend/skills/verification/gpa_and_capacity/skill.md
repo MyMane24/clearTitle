@@ -14,3 +14,6 @@ Sale by an attorney without the power of attorney; a power of attorney sale trea
 
 ## Missing documents (list each one that is not uploaded)
 The power of attorney, board resolution, partnership or trust deed.
+
+## Conflicting identity or authority
+Compare the supplied certified copy and uploaded instrument by principal, representative, date, registration reference and parcel. Cite the discrepancy and identify the official record that could resolve it. Use corroborating details to reconcile Kannada and English name variants. Describe unexplained differences without alleging forgery from a mismatch alone.
