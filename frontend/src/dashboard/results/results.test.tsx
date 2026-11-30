@@ -208,6 +208,37 @@ test('the opinion shows its reasons and what changed above the report', () => {
   order(html, ['Attention needed', 'The 2007 sale lacks GPA authority.', 'What changed since version 1', 'Report of Investigation of Title']);
 });
 
+test('a clear opinion names the report parcel before the holder and reasons', () => {
+  const html = render({
+    ...STATE,
+    report: {
+      ...STATE.report!,
+      opinion: 'CLEAR',
+      title_holders: ['Anjali Shenoy'],
+      property_label: 'Site No. 27, Survey No. 812/5, Hissa 1, Kadalavana',
+      reasons: ['The 1996 and 2019 sales are verified.', 'No documents remain outstanding.'],
+    },
+  });
+  order(html, [
+    'Title to Site No. 27, Survey No. 812/5, Hissa 1, Kadalavana, is clear and marketable.',
+    'Current title holder: Anjali Shenoy',
+    'The 1996 and 2019 sales are verified.',
+    'No documents remain outstanding.',
+    'Report of Investigation of Title',
+  ]);
+});
+
+test('an older conditional opinion retains its qualification without a parcel label', () => {
+  const html = render({
+    ...STATE,
+    report: { ...STATE.report!, opinion: 'CLEAR_SUBJECT_TO', property_label: null },
+  });
+  assert.match(
+    html,
+    /Title to the property described in this report is clear and marketable, subject to conditions\./,
+  );
+});
+
 test('the report shows recorded findings with their document page references', () => {
   const html = render({
     ...STATE,

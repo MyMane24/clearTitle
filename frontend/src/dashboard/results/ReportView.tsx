@@ -41,10 +41,21 @@ export function Section({ id, title, aside, note, children }: {
 /** The opinion in one line, its reasons, and what changed since the previous version. */
 export function Opinion({ report, label }: { report: DueDiligenceReport; label: Label }) {
   const opinion = OPINION[report.opinion];
+  const holders = (report.title_holders ?? []).map(label).filter(Boolean).join(', ');
+  const property = report.property_label
+    ? label(report.property_label)
+    : 'the property described in this report';
+  const subject = property.includes(',') ? `${property},` : property;
+  const verdict = report.opinion === 'CLEAR'
+    ? `Title to ${subject} is clear and marketable.`
+    : report.opinion === 'CLEAR_SUBJECT_TO'
+      ? `Title to ${subject} is clear and marketable, subject to conditions.`
+      : opinion.label;
   return (
     <section className={`cr-opinion cr-tone-${opinion.tone}`} aria-label="Opinion">
       <p className="cr-opinion-label">Opinion</p>
-      <p className="cr-opinion-verdict">{opinion.label}</p>
+      <p className="cr-opinion-verdict">{verdict}</p>
+      {report.opinion === 'CLEAR' && holders && <p>Current title holder: {holders}</p>}
       {report.reasons.length > 0 && (
         <ul className="cr-reasons">
           {report.reasons.map((reason, i) => <li key={i}>{label(reason)}</li>)}

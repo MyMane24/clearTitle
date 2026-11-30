@@ -2,6 +2,8 @@
 saved report and its PDF."""
 
 import fitz
+import pytest
+from pydantic import ValidationError
 
 from backend.schemas.due_diligence import DueDiligenceReport, WrittenReport
 from backend.services.verification import case_file as cf
@@ -68,6 +70,29 @@ def written(case, **changes):
 def test_a_faithful_report_passes_every_gate():
     case = verified(new_case_file())
     assert report_problems(case, written(case)) == []
+
+
+def test_report_parcel_label_comes_from_subject_description_and_prints_in_opinion():
+    case = verified(new_case_file())
+    parcel = "Site No. 27, Survey No. 812/5, Hissa 1, Kadalavana"
+    opinion = f"Title to {parcel}, is clear and marketable."
+    description = "Site 27, Survey 812/5, Hissa 1, Kadalavana, measuring 240 square metres."
+    with pytest.raises(ValidationError, match="property_label"):
+        written(case, property_description=description, property_label="Site No. 28")
+    report = assemble(
+        case,
+        written(
+            case, property_description=description, property_label=parcel,
+            title_holders=["Anjali Shenoy"],
+            certificate=f"{opinion} Current title holder: Anjali Shenoy.",
+        ),
+        1,
+        None,
+    )
+    assert report.property_label == parcel
+    with fitz.open(stream=render_pdf(report), filetype="pdf") as pdf:
+        text = " ".join(" ".join(page.get_text().split()) for page in pdf)
+    assert f"{opinion} Current title holder: Anjali Shenoy." in text
 
 
 def test_every_examined_document_is_covered_once_in_order():

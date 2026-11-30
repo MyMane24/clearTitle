@@ -208,6 +208,7 @@ export interface DueDiligenceReport {
   reasons: string[];
   title_holders?: string[];
   property_description?: string | null;
+  property_label?: string | null;
   boundaries?: { east?: string | null; west?: string | null; north?: string | null; south?: string | null };
   documents?: { doc_id: string; date: string; nature: string }[];
   document_details?: { doc_id: string; text: string }[];

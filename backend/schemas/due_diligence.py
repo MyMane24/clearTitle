@@ -79,6 +79,11 @@ class WrittenReport(_Model):
     property_description: Text = Field(
         description="The complete description: plot, CTS, PID, extent, survey number, location."
     )
+    property_label: Text | None = Field(
+        default=None,
+        max_length=160,
+        description="Short parcel label from the property description, excluding boundaries.",
+    )
     boundaries: Boundaries = Field(default_factory=Boundaries)
     documents: list[ScrutinizedDocument] = Field(
         min_length=1, description="Every examined document, oldest first."
@@ -90,6 +95,23 @@ class WrittenReport(_Model):
         min_length=1, description="The history of title, one paragraph per step, oldest first."
     )
     certificate: Text = Field(description="The certificate: the opinion and its conditions.")
+
+    @model_validator(mode="after")
+    def check_property_label(self) -> WrittenReport:
+        """Require each part of the short label to occur in the property description."""
+        if self.property_label is None:
+            return self
+
+        def words(value: str) -> str:
+            return " ".join(word for word in re.findall(r"\w+", value.casefold()) if word != "no")
+
+        description = f" {words(self.property_description)} "
+        if any(
+            not words(part) or f" {words(part)} " not in description
+            for part in self.property_label.split(",")
+        ):
+            raise ValueError("Copy each part of property_label from the property description.")
+        return self
 
 
 class RequiredDocument(_Model):
@@ -114,6 +136,7 @@ class DueDiligenceReport(BaseModel):
     reasons: list[str] = Field(default_factory=list)
     title_holders: list[str] = Field(default_factory=list)
     property_description: str | None = None
+    property_label: str | None = None
     boundaries: Boundaries = Field(default_factory=Boundaries)
     documents: list[ScrutinizedDocument] = Field(default_factory=list)
     document_details: list[DocumentDetail] = Field(default_factory=list)
