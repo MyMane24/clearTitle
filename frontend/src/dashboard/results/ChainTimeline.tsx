@@ -60,9 +60,8 @@ export function ChainTimeline({ links, label = plain }: { links: TimelineLink[];
             )}
             <details className="cr-link">
               <summary>
-                <span className="cr-tl-dot" aria-hidden="true" />
                 <span className="cr-link-date">
-                  <b>{year}</b>
+                  <b><span className="cr-tl-dot" aria-hidden="true" />{year}</b>
                   {day && <small>{day}</small>}
                 </span>
                 <span className="cr-link-main">
