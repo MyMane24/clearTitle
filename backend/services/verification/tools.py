@@ -18,6 +18,7 @@ from pydantic_ai import ModelRetry, RunContext
 from pydantic_ai.toolsets import FunctionToolset
 
 from backend.domain.chain_continuity import name_words
+from backend.integrations.llm.observability import tool_details, tool_purpose
 from backend.schemas.chain import DocumentedTransaction, SourceRef
 from backend.services.verification.case_file import (
     WINDOW_YEARS,
@@ -150,14 +151,16 @@ def _short(field: str, text: str | None, limit: int) -> list[str]:
 # -- helpers ------------------------------------------------------------------
 
 
-def _require(problems: list[str]) -> None:
+def _require(problems: list[str], reason: str = "tool_validation") -> None:
     if problems:
+        tool_details(retry_reason=reason)
         raise ModelRetry("Not saved. Fix and call again:\n- " + "\n- ".join(problems))
 
 
 def _transfer(deps: VerifyDeps, transfer_id: str) -> Transfer:
     transfer = deps.case.transfer(transfer_id)
     if transfer is None:
+        tool_details(retry_reason="transfer_not_in_scope")
         known = ", ".join(item.id for item in deps.case.transfers)
         raise ModelRetry(f"No transfer {transfer_id!r}. Transfers: {known}.")
     return transfer
@@ -463,21 +466,25 @@ def record_transfer(
     case = deps.case
     concerns = concerns or []
     transfer = _transfer(deps, transfer_id)
-    _require(_order_problems(case, transfer))
+    tool_details(transfer_id=transfer.id)
+    tool_purpose(None, "record_transfer_evidence")
+    _require(_order_problems(case, transfer), "transfer_order")
     window = case.window()
     is_root = window.index(transfer) == 0
     checked = transfer.model_copy(deep=True)
     if correction is not None:
         updates = correction.model_dump(exclude_none=True)
         if not any(doc.status == "found" for doc in documents):
-            _require(["A correction must rest on a found document's citations."])
+            _require(["A correction must rest on a found document's citations."], "evidence_validation")
         checked.transaction = DocumentedTransaction.model_validate(
             {**transfer.transaction.model_dump(), **updates}
         )
     problems = []
     if not documents:
         problems.append("List the documents that legally prove this transfer.")
-    problems += _document_problems(deps, documents, proves_a_transfer=True)
+    evidence_problems = _document_problems(deps, documents, proves_a_transfer=True)
+    problems += evidence_problems
+    invalid_evidence = bool(problems)
     problems += _concern_problems(deps, concerns, transfer_id)
     problems += id_problems("summary", summary) + _short("summary", summary, SUMMARY_MAX)
     problems += id_problems("extent", property.extent)
@@ -490,7 +497,7 @@ def record_transfer(
         elif not connects.note.strip():
             problems.append("A break needs a note: who is missing between which owners.")
         problems += id_problems("connects.note", connects.note)
-    _require(problems)
+    _require(problems, "evidence_validation" if invalid_evidence else "transfer_validation")
 
     def apply() -> None:
         transfer.transaction = checked.transaction
@@ -509,6 +516,18 @@ def record_transfer(
         "verdict",
         f"{transfer_name(transfer).capitalize()}: {RESULT_WORDS[result]}. {summary}",
         transfer_id,
+    )
+    tool_details(
+        tool_outcome="transfer_recorded",
+        evidence_refs=[
+            {"doc_id": doc_id, "page": page, "document_type": case.documents[doc_id].document_type}
+            for doc_id, page in dict.fromkeys(
+                (citation.doc_id, citation.page)
+                for document in documents if document.status == "found"
+                for citation in document.citations
+                if citation.doc_id in case.documents
+            )
+        ],
     )
     requests = [doc.request_id for doc in documents if doc.status == "missing"]
     asked = f" Requests: {', '.join(requests)}." if requests else ""
@@ -668,7 +687,14 @@ evidence_tools = FunctionToolset[VerifyDeps](id="evidence", max_retries=_TOOL_RE
 
 
 @evidence_tools.tool
-def read_pages(ctx: RunContext[VerifyDeps], doc_id: str, first_page: int, last_page: int) -> str:
+def read_pages(
+    ctx: RunContext[VerifyDeps],
+    doc_id: str,
+    first_page: int,
+    last_page: int,
+    purpose: str | None = None,
+    transfer_id: str | None = None,
+) -> str:
     """Read specific pages of a document to settle a doubt. Use examine_document to
     read a whole document; this is for a targeted look.
 
@@ -676,14 +702,25 @@ def read_pages(ctx: RunContext[VerifyDeps], doc_id: str, first_page: int, last_p
         doc_id: The document.
         first_page: First page to read.
         last_page: Last page to read (at most 8 pages per call).
+        purpose: Optional check: ownership_history, parcel_identity, continuity,
+            transfer_evidence, or current_property_status.
+        transfer_id: Optional case-file transfer the check is for.
     """
     deps = ctx.deps
     if doc_id not in deps.case.documents:
+        tool_details(retry_reason="document_not_in_scope")
         raise ModelRetry(f"No document {doc_id!r}. Documents: {', '.join(deps.case.documents)}.")
+    entry = deps.case.documents[doc_id]
+    tool_details(doc_id=entry.doc_id, document_type=entry.document_type)
+    if any(transfer.id == transfer_id for transfer in deps.case.transfers):
+        tool_details(transfer_id=transfer_id)
+    tool_purpose(purpose, "read_targeted_pages")
     pages = split_pages(deps.text_of(doc_id))
     wanted = [n for n in sorted(pages) if first_page <= n <= last_page][:_MAX_PAGES_PER_READ]
     if not wanted:
+        tool_details(retry_reason="pages_unavailable")
         raise ModelRetry(f"{doc_id} has pages {min(pages, default=0)}-{max(pages, default=0)}.")
+    tool_details(tool_outcome="pages_read", pages=wanted)
     filename = deps.case.documents[doc_id].filename or doc_id
     deps.emit("read", f"Reading {filename}, pages {wanted[0]}-{wanted[-1]}", doc_id)
     return "\n\n".join(f"--- Page {n} ---\n{pages[n]}" for n in wanted)

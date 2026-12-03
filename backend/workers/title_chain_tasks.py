@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from backend.celery_app import celery_app
 from backend.logger import get_logger
+from backend.observability import observe
 
 logger = get_logger(__name__)
 
@@ -25,7 +26,9 @@ def run_case_analysis_task(case_id: str, force: bool = False):
 
     logger.info("Building title chain for case %s", case_id)
     try:
-        outcome = run_case_analysis(case_id, force=force)
+        with observe("title_chain.run", case_id=case_id, force=force) as event:
+            outcome = run_case_analysis(case_id, force=force)
+            event["outcome"] = outcome.get("status")
     except Exception as e:
         logger.error("Title-chain build failed for case %s: %s", case_id, e)
         append_log(case_id, f"✗ Title-chain build failed: {e}")

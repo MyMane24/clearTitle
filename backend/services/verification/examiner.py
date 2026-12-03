@@ -15,6 +15,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
 from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.toolsets import FunctionToolset
 
+from backend.integrations.llm.observability import AgentObservation, tool_details, tool_purpose
 from backend.logger import get_logger
 from backend.prompts.loader import load_prompt
 from backend.services.verification.case_file import (
@@ -38,6 +39,7 @@ examiner_agent = Agent(
     instructions=load_prompt("verify_examiner"),
     retries={"output": 1},
     name="document_examiner",
+    capabilities=[AgentObservation("document_examiner", "extract cited facts for the lead")],
 )
 
 _FACT_LISTS = (
@@ -137,7 +139,11 @@ examiner_tools = FunctionToolset[VerifyDeps](id="examiner", max_retries=2)
 
 @examiner_tools.tool
 async def examine_document(
-    ctx: RunContext[VerifyDeps], doc_id: str, focus_questions: list[str]
+    ctx: RunContext[VerifyDeps],
+    doc_id: str,
+    focus_questions: list[str],
+    purpose: str | None = None,
+    transfer_id: str | None = None,
 ) -> str:
     """Have the Document Examiner read a whole document and report every cited fact,
     every earlier step of title it recites, and anything unexpected. Examine several
@@ -148,23 +154,34 @@ async def examine_document(
         doc_id: The document to examine.
         focus_questions: What you need answered from it, e.g. "Who were all the
             vendors and in what capacity?".
+        purpose: Optional check: ownership_history, parcel_identity, continuity,
+            transfer_evidence, or current_property_status.
+        transfer_id: Optional case-file transfer the check is for.
     """
     deps = ctx.deps
     entry = deps.case.documents.get(doc_id)
     if entry is None:
+        tool_details(retry_reason="document_not_in_scope")
         raise ModelRetry(f"No document {doc_id!r}. Documents: {', '.join(deps.case.documents)}.")
+    tool_details(doc_id=entry.doc_id, document_type=entry.document_type)
+    if any(transfer.id == transfer_id for transfer in deps.case.transfers):
+        tool_details(transfer_id=transfer_id)
+    tool_purpose(purpose, "examine_evidence")
     text = deps.text_of(doc_id)
     fingerprint = text_hash(text)
     if entry.examined and entry.report and entry.text_hash == fingerprint:
+        tool_details(tool_outcome="examination_reused")
         deps.emit("reopen", f"Reopened the saved report of {entry.filename}", doc_id)
         return (
             "Already examined; saved report below. For new questions use read_pages.\n\n"
             + render_report(entry.report)
         )
     if entry.examination_error:
+        tool_details(tool_outcome="examination_unavailable")
         return f"{doc_id} cannot be examined: {entry.examination_error}. Treat it as a limitation."
     pages = split_pages(text)
     if not pages:
+        tool_details(tool_outcome="ocr_unavailable")
         entry.examination_error = "the document has no OCR text"
         return f"{doc_id} has no OCR text. It is recorded as a limitation; do not cite it."
     deps.emit("examine", f"Examining {entry.filename} ({len(pages)} pages)", doc_id)
@@ -175,6 +192,7 @@ async def examine_document(
             usage_limits=UsageLimits(request_limit=_REQUEST_LIMIT),
         )
     except AgentRunError as error:
+        tool_details(tool_outcome="examination_failed")
         failures = deps.examination_failures.get(doc_id, 0) + 1
         deps.examination_failures[doc_id] = failures
         logger.warning("examination_failed doc_id=%s attempt=%s error=%s", doc_id, failures, error)
@@ -188,6 +206,7 @@ async def examine_document(
     deps.sub_usage.incr(result.usage)
     report = clean_report(result.output, doc_id, pages)
     entry.report, entry.examined, entry.text_hash = report, True, fingerprint
+    tool_details(tool_outcome="new_examination", page_count=len(pages))
     deps.emit(
         "examine",
         f"Examined {entry.filename}: {len(report.recitals)} recitals, "

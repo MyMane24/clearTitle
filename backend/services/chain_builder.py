@@ -36,6 +36,7 @@ from backend.domain.chain_continuity import (
     names_connect,
 )
 from backend.integrations.llm.agent_models import build_agent_model
+from backend.integrations.llm.observability import AgentObservation, tool_details, tool_purpose
 from backend.logger import get_logger
 from backend.prompts.loader import load_prompt
 from backend.schemas.chain import ChainLink, ChainResult, DocumentedTransaction
@@ -81,6 +82,7 @@ class ChainDeps:
 
 chain_agent = Agent(
     deps_type=ChainDeps,
+    capabilities=[AgentObservation("title_chain", "build ownership chain from case history")],
     output_type=ChainResult,
     instructions=load_prompt("title_chain_system"),
     retries={"tools": 3, "output": 7},
@@ -88,7 +90,7 @@ chain_agent = Agent(
 
 
 @chain_agent.tool
-def read_document(ctx: RunContext[ChainDeps], doc_id: str) -> dict:
+def read_document(ctx: RunContext[ChainDeps], doc_id: str, purpose: str | None = None) -> dict:
     """Read the next unread part of a history document's or title deed's OCR text.
 
     Each call continues where the previous call for that document stopped.
@@ -96,19 +98,27 @@ def read_document(ctx: RunContext[ChainDeps], doc_id: str) -> dict:
 
     Args:
         doc_id: A document id from the history document list or the title deed list.
+        purpose: Optional check: ownership_history, parcel_identity, continuity,
+            transfer_evidence, or current_property_status.
     """
     deps = ctx.deps
-    if deps.document(doc_id) is None:
+    document = deps.document(doc_id)
+    if document is None:
+        tool_details(retry_reason="document_not_in_scope")
         raise ModelRetry(
             f"{doc_id!r} is not a history document or title deed of this case. "
             f"Read only: {', '.join([*deps.history, *deps.deeds])}."
         )
+    tool_details(doc_id=doc_id, document_type=document.get("document_type"))
+    tool_purpose(purpose, "read_history_document" if doc_id in deps.history else "read_title_deed")
     if doc_id not in deps.texts:
         deps.texts[doc_id] = repo.get_document_raw_text(deps.case_id, doc_id)
     text = deps.texts[doc_id]
     start = deps.read_upto.get(doc_id, 0)
     end = min(start + _CHUNK_CHARS, len(text))
     deps.read_upto[doc_id] = end
+    outcome = "document_finished" if end == len(text) else "document_continued" if start else "document_started"
+    tool_details(tool_outcome=outcome)
     return {"doc_id": doc_id, "text": text[start:end], "has_more": end < len(text)}
 
 

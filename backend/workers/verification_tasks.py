@@ -7,6 +7,7 @@ import asyncio
 from backend.celery_app import celery_app
 from backend.config import PIPELINE_LOCK_ENABLED
 from backend.logger import get_logger
+from backend.observability import observe
 
 logger = get_logger(__name__)
 
@@ -35,11 +36,13 @@ def run_verification_task(case_id: str, kind: str = "full", fresh: bool = False)
             logger.warning("agent lock unavailable for %s: %s", case_id, e)
             lock = None
     try:
-        outcome = asyncio.run(
-            runner.run(
-                case_id, store=DbStore(), models=runner.default_models(), kind=kind, fresh=fresh
+        with observe("verification.run", case_id=case_id, kind=kind, fresh=fresh) as event:
+            outcome = asyncio.run(
+                runner.run(
+                    case_id, store=DbStore(), models=runner.default_models(), kind=kind, fresh=fresh
+                )
             )
-        )
+            event.update(outcome=outcome.get("status"), verification_run_id=outcome.get("run_id"))
     finally:
         if lock is not None:
             lock.release()

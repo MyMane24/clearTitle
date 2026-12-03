@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.capabilities import ProcessHistory
 
+from backend.integrations.llm.observability import AgentObservation
 from backend.prompts.loader import load_prompt
 from backend.services.verification import skills
 from backend.services.verification.context import compact_history
@@ -38,7 +39,10 @@ lead_agent = Agent(
     output_type=LeadClosure,
     instructions=load_prompt("verify_lead_system"),
     toolsets=LEAD_TOOLSETS,
-    capabilities=[ProcessHistory(compact_history)],
+    capabilities=[
+        ProcessHistory(compact_history),
+        AgentObservation("lead_examiner", "verify transfers and resolve missing evidence"),
+    ],
     retries={"tools": 3, "output": 6},
     name="lead_examiner",
 )

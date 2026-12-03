@@ -97,6 +97,14 @@ def list_cases(user_id: str | None = None, limit: int = 50, offset: int = 0) -> 
         return [dict(row) for row in cursor.fetchall()]
 
 
+def list_case_ids() -> list[str]:
+    """Return case identifiers for the developer trace filter, newest first."""
+    with _get_conn() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM cases ORDER BY created_at DESC, id DESC")
+        return [row[0] for row in cursor.fetchall()]
+
+
 def get_case_owner(case_id: str) -> str | None:
     """Return the user_id that owns a case, or None."""
     with _get_conn() as conn:

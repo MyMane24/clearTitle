@@ -17,6 +17,7 @@ from backend.config import (
     OPENAI_API_KEY,
     OPENAI_API_VERSION,
 )
+from backend.observability import capture_payload, observe
 from backend.services.schemas import DOCUMENT_TYPES
 
 
@@ -129,12 +130,26 @@ def canonical_document_type(document_type: str) -> str | None:
 def _json_call(client, *, system: str, user: str, max_tokens: int = 6000):
     started = time.monotonic()
     try:
-        response = client.chat.completions.create(
+        with observe(
+            "model.request",
+            provider="openai",
             model=DOCUMENT_PROCESSOR_MODEL,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            response_format={"type": "json_object"},
-            max_completion_tokens=max_tokens,
-        )
+            purpose="classify and summarize uploaded document",
+        ) as event:
+            messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+            capture_payload("input", lambda: {"messages": messages, "response_format": "json_object"})
+            response = client.chat.completions.create(
+                model=DOCUMENT_PROCESSOR_MODEL,
+                messages=messages,
+                response_format={"type": "json_object"},
+                max_completion_tokens=max_tokens,
+            )
+            capture_payload("output", lambda: {"content": response.choices[0].message.content})
+            usage = getattr(response, "usage", None)
+            event.update(
+                input_tokens=getattr(usage, "prompt_tokens", 0) or 0,
+                output_tokens=getattr(usage, "completion_tokens", 0) or 0,
+            )
     except Exception as exc:
         # The stored document error must name the service whose key to fix.
         raise DocumentProcessingError(f"OpenAI: {exc}") from exc

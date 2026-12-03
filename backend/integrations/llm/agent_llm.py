@@ -27,6 +27,7 @@ from backend.config import (
     OPENAI_API_VERSION,
 )
 from backend.logger import get_logger
+from backend.observability import capture_payload, observe
 
 logger = get_logger(__name__)
 
@@ -71,17 +72,24 @@ def _gemini_complete_json(
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         try:
             gemini_limiter.wait_and_acquire(tokens=1)
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "temperature": 0.0,
-                    "max_output_tokens": 32768,
-                    "system_instruction": system_instruction,
-                },
-            )
-            return _extract_json(response.text or "")
+            with observe("model.request", provider="gemini", model=model, purpose=task, attempt=attempt):
+                capture_payload("input", lambda: {
+                    "instructions": [system_instruction],
+                    "messages": [{"role": "user", "content": prompt}],
+                    "response_format": "application/json",
+                })
+                response = client.models.generate_content(
+                    model=model,
+                    contents=prompt,
+                    config={
+                        "response_mime_type": "application/json",
+                        "temperature": 0.0,
+                        "max_output_tokens": 32768,
+                        "system_instruction": system_instruction,
+                    },
+                )
+                capture_payload("output", lambda: {"content": response.text})
+                return _extract_json(response.text or "")
         except Exception as e:
             last_exc = e
             transient = any(
@@ -123,14 +131,19 @@ def _openai_complete_json(
     last_exc: Exception | None = None
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         try:
-            response = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_completion_tokens=32000,
-                extra_body={"reasoning_effort": "none"},
-                response_format={"type": "json_object"},
-            )
-            return _extract_json(response.choices[0].message.content or "")
+            with observe(
+                "model.request", provider="openai", model=model, purpose=task, attempt=attempt
+            ):
+                capture_payload("input", lambda: {"messages": messages, "response_format": "json_object"})
+                response = client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    max_completion_tokens=32000,
+                    extra_body={"reasoning_effort": "none"},
+                    response_format={"type": "json_object"},
+                )
+                capture_payload("output", lambda: {"content": response.choices[0].message.content})
+                return _extract_json(response.choices[0].message.content or "")
         except Exception as e:
             last_exc = e
             transient = any(

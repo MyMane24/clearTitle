@@ -485,6 +485,59 @@ Add `--output-dir outputs/synthetic-live` to save the generated PDF and JSON for
 
 ---
 
+## Worker Observability
+
+The internal developer dashboard lives at `/admin/observability`. It has no
+customer navigation entry. To enable it, set `OBSERVABILITY_ADMIN_USER_IDS`
+to the comma-separated IDs of existing developer accounts. A signed-in
+developer can get their account ID from the existing `GET /api/auth/me`
+response. Configure a randomly generated `JWT_SECRET_KEY` of at least
+32 characters. The dashboard stays disabled with a sample key or an empty
+allowlist. Apply the configuration to both the API and worker, and sign in
+again if the signing key changed.
+
+The dashboard refreshes every five seconds. Filter by case ID, open any
+operation for model and tool metadata, or follow its trace to inspect nested
+work. New evidence-tool rows show the resolved document and transfer, the
+agent-supplied check or application purpose, and whether the tool read pages,
+examined a document, reused a saved examination, or requested a retry. Use
+the model-turn links to follow a call or retry. Request context sizes are
+character counts, while the model usage table uses provider-reported tokens.
+Historical rows display the details available when they were captured.
+The worker retains its latest 3,000 operational events in Redis once
+enabled. Each view shows up to 400 matching events. Earlier stdout logs are
+available through Docker and are not backfilled into the dashboard.
+
+Run `docker compose logs -f worker` and filter messages containing
+`backend.observability` by `case_id`. These messages carry a JSON object with
+start and end events for each executed OCR pipeline stage, title-chain and
+verification jobs, model requests, and agent tool executions. Use `trace_id`
+to follow one worker invocation and `span_id` / `parent_span_id` to relate
+nested activity. Separate Celery invocations on the same case share the case
+ID. Use `agent_run_id` and `step` to follow a model and its tool calls.
+
+The model events identify the agent role, the call's configured purpose,
+provider, model, requested tool names, elapsed time, and usage where exposed
+by the model adapter. A retry flag identifies requests carrying a retry prompt.
+Tool events describe the tool's registered purpose and identify execution
+failures or rejections. These fields explain the application's intent and
+observable actions. New events omit prompt text, OCR, tool arguments and
+returns, exception messages, and credentials.
+
+To inspect raw inputs and outputs, set `OBSERVABILITY_PAYLOAD_CASE_IDS` to
+the exact comma-separated case IDs approved for capture and reload API and
+worker. Open a model or tool row inside its trace and select **Inspect input
+and output**. The inspector shows agent instructions, SDK-level request
+messages and tool schemas, model response content and tool calls, and tool
+arguments, results, or retry feedback. It omits provider-only reasoning and
+request headers. Earlier runs have no payloads.
+
+Payloads can contain complete OCR and personal information. They are kept
+separately from worker stdout and the metadata stream, with a 24-hour Redis
+expiry and a 256 KiB cap per input or output. Removing a case from the
+allowlist blocks access and future capture after services reload. Redis
+persistence and backups follow their own storage lifecycle.
+
 ## UI Design System
 
 - **Palette:** cream background (`#FFF8F2`), warm stone neutrals, an orange brand scale (`#ea580c`, `#f97316`), and emerald / amber / rose for results.

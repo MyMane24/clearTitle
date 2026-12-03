@@ -58,9 +58,23 @@ GEMINI_BURST = int(os.getenv("GEMINI_BURST", "5"))
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "100"))
 
 # -- Auth / JWT -----------------------------------------------------------------
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "cleartitle-secret-key-production-change-me-12345")
+DEFAULT_JWT_SECRET_KEY = "cleartitle-secret-key-production-change-me-12345"
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", DEFAULT_JWT_SECRET_KEY)
 JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "10080"))
+OBSERVABILITY_ADMIN_USER_IDS = frozenset(
+    item.strip() for item in os.getenv("OBSERVABILITY_ADMIN_USER_IDS", "").split(",") if item.strip()
+)
+OBSERVABILITY_PAYLOAD_CASE_IDS = frozenset(
+    item.strip()
+    for item in os.getenv("OBSERVABILITY_PAYLOAD_CASE_IDS", "").split(",")
+    if item.strip()
+)
+OBSERVABILITY_DASHBOARD_ENABLED = bool(
+    OBSERVABILITY_ADMIN_USER_IDS
+    and len(JWT_SECRET_KEY) >= 32
+    and JWT_SECRET_KEY not in {DEFAULT_JWT_SECRET_KEY, "change-this-to-a-long-random-string-in-production"}
+)
 
 # -- Google OAuth ---------------------------------------------------------------
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")

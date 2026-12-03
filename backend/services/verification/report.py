@@ -19,6 +19,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
 
 from backend.config import VERIFY_REPORT_CALL_BUDGET
 from backend.domain.chain_continuity import name_words
+from backend.integrations.llm.observability import AgentObservation
 from backend.prompts.loader import load_prompt
 from backend.schemas.due_diligence import (
     DueDiligenceReport,
@@ -53,6 +54,7 @@ report_agent = Agent(
     instructions=load_prompt("verify_report"),
     retries={"output": 4},
     name="report_writer",
+    capabilities=[AgentObservation("report_writer", "write report from the closed case file")],
 )
 
 
