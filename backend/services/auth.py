@@ -10,6 +10,7 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from backend import config
 from backend.config import JWT_ALGORITHM, JWT_EXPIRE_MINUTES, JWT_SECRET_KEY
 from backend.database.repositories.user_repo import get_user_by_id
 
@@ -79,3 +80,12 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def require_developer(user: Annotated[dict, Depends(get_current_user)]) -> None:
+    """Require an existing account explicitly allowed to use developer tools."""
+    if (
+        not config.OBSERVABILITY_DASHBOARD_ENABLED
+        or user["id"] not in config.OBSERVABILITY_ADMIN_USER_IDS
+    ):
+        raise HTTPException(status_code=403, detail="Developer access required")

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from backend.database.repositories.case_repo import get_case_owner
 from backend.logger import get_logger
-from backend.services.auth import get_optional_user
+from backend.services.auth import get_optional_user, require_developer
 from backend.services.results import build_case_results
 
 router = APIRouter()
@@ -49,10 +49,11 @@ async def build_title_chain(case_id: str, user: dict | None = Depends(get_option
     return {"case_id": case_id, "status": "queued"}
 
 
-@router.get("/results/{case_id}/ocr")
-async def get_case_ocr(case_id: str, user: dict | None = Depends(get_optional_user)):
+@router.get(
+    "/results/{case_id}/ocr", dependencies=[Depends(require_developer)], include_in_schema=False
+)
+def get_case_ocr(case_id: str, response: Response):
     """Raw OCR full_text for every document in a case (from canonical MySQL storage)."""
-    _enforce_access(case_id, user)
     from pathlib import Path
 
     from backend.database.repositories.document_repo import get_case_documents
@@ -87,4 +88,5 @@ async def get_case_ocr(case_id: str, user: dict | None = Depends(get_optional_us
         entry["available"] = bool(entry["full_text"])
         result.append(entry)
 
+    response.headers["Cache-Control"] = "no-store"
     return {"case_id": case_id, "documents": result}

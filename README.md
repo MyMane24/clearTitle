@@ -333,7 +333,7 @@ docker compose exec mysql mysql -u root -ppassword property_ocr_v2
 |---|---|---|
 | `GET` | `/api/results/{case_id}` | Case info, documents and the Phase A chain |
 | `POST` | `/api/results/{case_id}/chain` | (Re)build the title chain |
-| `GET` | `/api/results/{case_id}/ocr` | Raw OCR text for every document |
+| `GET` | `/api/results/{case_id}/ocr` | Developer-only raw OCR text for every document |
 
 ### Verification & report
 | Method | Endpoint | Description |
@@ -495,6 +495,9 @@ response. Configure a randomly generated `JWT_SECRET_KEY` of at least
 32 characters. The dashboard stays disabled with a sample key or an empty
 allowlist. Apply the configuration to both the API and worker, and sign in
 again if the signing key changed.
+
+The same developer accounts can open the raw OCR viewer at `/admin/ocr`
+from Worker traces. Its API also requires developer access.
 
 The dashboard refreshes every five seconds. Filter by case ID, open any
 operation for model and tool metadata, or follow its trace to inspect nested

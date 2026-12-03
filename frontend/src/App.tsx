@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { PricingPage } from './pages/PricingPage';
@@ -7,6 +7,11 @@ import { OcrViewerPage } from './pages/OcrViewerPage';
 import { ObservabilityPage } from './pages/ObservabilityPage';
 import { VerificationDashboard } from './dashboard/VerificationDashboard';
 import { ErrorBoundary } from './components/ErrorBoundary';
+
+function LegacyOcrRedirect() {
+  const { caseId } = useParams();
+  return <Navigate to={caseId ? `/admin/ocr/${encodeURIComponent(caseId)}` : '/admin/ocr'} replace />;
+}
 
 export default function App() {
   return (
@@ -18,8 +23,10 @@ export default function App() {
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/app" element={<VerificationDashboard />} />
         <Route path="/admin/observability" element={<ObservabilityPage />} />
-        <Route path="/ocr" element={<OcrViewerPage />} />
-        <Route path="/ocr/:caseId" element={<OcrViewerPage />} />
+        <Route path="/admin/ocr" element={<OcrViewerPage />} />
+        <Route path="/admin/ocr/:caseId" element={<OcrViewerPage />} />
+        <Route path="/ocr" element={<LegacyOcrRedirect />} />
+        <Route path="/ocr/:caseId" element={<LegacyOcrRedirect />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </ErrorBoundary>

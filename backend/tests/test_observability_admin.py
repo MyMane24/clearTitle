@@ -8,8 +8,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend import config
+from backend.database.repositories import document_repo
 from backend.integrations.redis import observations
 from backend.routers import observability as admin
+from backend.routers import results
 from backend.routers.observability import router
 from backend.services import auth
 
@@ -61,6 +63,36 @@ def test_only_explicitly_allowed_account_can_read_observations(monkeypatch):
     assert reads == [("case-1", trace)]
     monkeypatch.setattr(config, "OBSERVABILITY_DASHBOARD_ENABLED", False)
     assert client.get(path, headers=headers("developer")).status_code == 403
+
+
+def test_raw_ocr_requires_developer_access_even_for_the_case_owner(monkeypatch):
+    app = FastAPI()
+    app.include_router(results.router)
+    client = TestClient(app)
+    monkeypatch.setattr(config, "OBSERVABILITY_DASHBOARD_ENABLED", True)
+    monkeypatch.setattr(config, "OBSERVABILITY_ADMIN_USER_IDS", frozenset({"developer"}))
+    monkeypatch.setattr(auth, "JWT_SECRET_KEY", "test-signing-key-for-observability-access")
+    monkeypatch.setattr(auth, "get_user_by_id", lambda user_id: {"id": user_id})
+    monkeypatch.setattr(results, "get_case_owner", lambda _: "customer")
+    reads = []
+    monkeypatch.setattr(document_repo, "get_case_documents", lambda _: [{"doc_id": "D1"}])
+    monkeypatch.setattr(
+        document_repo, "get_document_ocr_text", lambda *args: reads.append(args) or "synthetic OCR"
+    )
+
+    def headers(user_id):
+        token = auth.create_access_token(user_id, "account@example.test")
+        return {"Authorization": f"Bearer {token}"}
+
+    path = "/results/case-1/ocr"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=headers("customer")).status_code == 403
+    assert not reads
+    response = client.get(path, headers=headers("developer"))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["documents"][0]["full_text"] == "synthetic OCR"
+    assert reads == [("case-1", "D1")]
 
 
 def test_retention_and_filtering_use_a_bounded_redis_stream(monkeypatch):

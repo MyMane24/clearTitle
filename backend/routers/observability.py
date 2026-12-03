@@ -8,17 +8,9 @@ from redis.exceptions import RedisError
 from backend import config
 from backend.database.repositories.case_repo import list_case_ids
 from backend.integrations.redis import observations
-from backend.services.auth import get_current_user
+from backend.services.auth import require_developer
 
 router = APIRouter(prefix="/admin/observability", include_in_schema=False)
-
-
-def require_developer(user: Annotated[dict, Depends(get_current_user)]) -> None:
-    if (
-        not config.OBSERVABILITY_DASHBOARD_ENABLED
-        or user["id"] not in config.OBSERVABILITY_ADMIN_USER_IDS
-    ):
-        raise HTTPException(status_code=403, detail="Developer access required")
 
 
 @router.get("", dependencies=[Depends(require_developer)])

@@ -12,7 +12,7 @@ import { documentErrorMessage, pipelineErrors } from './results/labels';
 import {
   AlertTriangle, Check, CheckCircle2, FileText, FileUp,
   LogIn, LogOut, Menu, Play, Plus, RefreshCw, Sparkles,
-  Trash2, Upload, X, XCircle, ScrollText,
+  Trash2, Upload, X, XCircle,
 } from 'lucide-react';
 
 type View = 'upload' | 'processing' | 'results';
@@ -721,10 +721,6 @@ const visibleErrors = pipelineErrors(statusData, results);
         <div className="ct-actions">
           {auth && (
             <>
-              <button className="ct-btn-new-case" onClick={() => navigate('/ocr')} title="View raw OCR text for a case">
-                <ScrollText size={16} />
-                <span>OCR Text</span>
-              </button>
               <button className="ct-btn-new-case" onClick={backToUpload} title="Start a new case">
                 <Plus size={16} />
                 <span>New Case</span>

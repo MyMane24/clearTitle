@@ -181,7 +181,10 @@ export function ObservabilityPage() {
       <header className="obs-header">
         <div className="obs-shell obs-header-inner">
           <div className="obs-brand"><Activity size={18} aria-hidden="true" /> ClearTitle Developer</div>
-          <Link to="/app">Back to ClearTitle</Link>
+          <nav className="obs-header-links" aria-label="Developer tools">
+            {available && <Link to={selectedCase ? `/admin/ocr/${encodeURIComponent(selectedCase)}` : '/admin/ocr'}>OCR viewer</Link>}
+            <Link to="/app">Back to ClearTitle</Link>
+          </nav>
         </div>
       </header>
       <main className="obs-shell obs-main">

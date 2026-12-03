@@ -353,8 +353,10 @@ export const API = {
     return request<CaseResults>(`/api/results/${caseId}`);
   },
 
-  async getOcr(caseId: string): Promise<OcrTextResponse> {
-    return request<OcrTextResponse>(`/api/results/${caseId}/ocr`);
+  async getOcr(caseId: string, signal?: AbortSignal): Promise<OcrTextResponse> {
+    return request<OcrTextResponse>(`/api/results/${encodeURIComponent(caseId)}/ocr`, {
+      cache: 'no-store', signal,
+    });
   },
 
   async buildChain(caseId: string): Promise<{ case_id: string; status: string }> {

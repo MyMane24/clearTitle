@@ -43,6 +43,7 @@ body:has(.observability) { overflow-x: clip; }
 }
 
 .obs-header-inner { min-height: 60px; padding-block: 8px; }
+.obs-header-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .obs-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .obs-brand svg { color: var(--obs-accent); }
 .observability a { color: var(--obs-signal); text-decoration: underline; text-underline-offset: 4px; }

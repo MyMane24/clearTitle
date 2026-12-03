@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, FileText, Loader2, RefreshCw, ScrollText } from 'lucide-react';
-import { API, getToken, OcrDocText } from '../api/backend';
+import { API, OcrDocText } from '../api/backend';
+import { loadObservationCases, ObservationError } from '../api/observability';
 
 /** Split a merged OCR `full_text` on its `--- Page N ---` markers. */
 export function splitPages(fullText: string): { page: number; text: string }[] {
@@ -22,57 +23,48 @@ export function splitPages(fullText: string): { page: number; text: string }[] {
   return blocks;
 }
 
-function fmtDate(value?: string | null): string {
-  if (!value) return '';
-  const d = new Date(value);
-  return isNaN(d.getTime()) ? value : d.toLocaleString();
-}
-
 export function OcrViewerPage() {
   const navigate = useNavigate();
   const { caseId: routeCaseId } = useParams<{ caseId?: string }>();
 
-  const [cases, setCases] = useState<{ id: string; created_at?: string }[]>([]);
-  const [selectedCase, setSelectedCase] = useState<string>('');
+  const [cases, setCases] = useState<string[]>();
+  const [accessError, setAccessError] = useState<number>();
+  const [refresh, setRefresh] = useState(0);
+  const selectedCase = cases ? routeCaseId || cases[0] || '' : '';
   const [docs, setDocs] = useState<OcrDocText[]>([]);
   const [selectedDoc, setSelectedDoc] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  // Guard: this page needs an authenticated session.
   useEffect(() => {
-    if (!getToken()) navigate('/login', { replace: true });
-  }, [navigate]);
-
-  // Load the user's cases once.
-  useEffect(() => {
-    (async () => {
-      const res = await API.listCases();
-      setCases(res.cases);
-      setSelectedCase(prev => prev || routeCaseId || res.cases[0]?.id || '');
-    })();
-  }, [routeCaseId]);
-
-  const loadOcr = useCallback(async (caseId: string) => {
-    if (!caseId) return;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await API.getOcr(caseId);
-      setDocs(res.documents);
-      setSelectedDoc(res.documents[0]?.doc_id || '');
-    } catch (e: any) {
-      setError(e.message || 'Failed to load OCR text.');
-      setDocs([]);
-    } finally {
-      setLoading(false);
-    }
+    const controller = new AbortController();
+    loadObservationCases(controller.signal).then(result => {
+      if (!controller.signal.aborted) setCases(result.case_ids);
+    }).catch(error => {
+      if (!controller.signal.aborted) setAccessError(error instanceof ObservationError ? error.status : 503);
+    });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    if (selectedCase) loadOcr(selectedCase);
-  }, [selectedCase, loadOcr]);
+    if (!selectedCase) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    setDocs([]);
+    setSelectedDoc('');
+    API.getOcr(selectedCase, controller.signal).then(res => {
+      if (controller.signal.aborted) return;
+      setDocs(res.documents);
+      setSelectedDoc(res.documents[0]?.doc_id || '');
+    }).catch(error => {
+      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Failed to load OCR text.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [selectedCase, refresh]);
 
   const activeDoc = useMemo(
     () => docs.find(d => d.doc_id === selectedDoc) || null,
@@ -91,36 +83,48 @@ export function OcrViewerPage() {
     }
   };
 
+  if (!cases) {
+    return <main className="observability">
+      <meta name="robots" content="noindex, nofollow" />
+      <div className="obs-shell obs-main">
+        <h1>OCR Full Text Viewer</h1>
+        {accessError === 401 ? <p><Link to="/login">Sign in</Link> with a developer account.</p>
+          : accessError === 403 ? <p role="status">Developer access required.</p>
+            : accessError ? <p role="alert">The case list is unavailable. Refresh to try again.</p>
+              : <p role="status">Checking developer access…</p>}
+      </div>
+    </main>;
+  }
+
   return (
     <div style={S.root}>
+      <meta name="robots" content="noindex, nofollow" />
       <style>{`@keyframes ocrspin{to{transform:rotate(360deg)}}.ocr-spin{animation:ocrspin 1s linear infinite}`}</style>
       <header style={S.header}>
-        <Link to="/app" style={S.back}>
+        <Link to={selectedCase ? `/admin/observability?case=${encodeURIComponent(selectedCase)}` : '/admin/observability'} style={S.back}>
           <ArrowLeft size={16} />
-          <span>Dashboard</span>
+          <span>Worker traces</span>
         </Link>
         <div style={S.headerMid}>
           <ScrollText size={18} style={{ color: '#ea580c' }} />
           <span style={S.headerTitle}>OCR Full Text Viewer</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <label style={S.selectLabel}>Case</label>
-<select
+          <label htmlFor="ocr-case" style={S.selectLabel}>Case</label>
+          <select
+            id="ocr-case"
             style={S.select}
             value={selectedCase}
-            onChange={e => setSelectedCase(e.target.value)}
+            onChange={e => navigate(`/admin/ocr/${encodeURIComponent(e.target.value)}`)}
           >
             {cases.length === 0 && <option value="">No cases</option>}
-            {cases.map(c => (
-              <option key={c.id} value={c.id}>
-                {c.id}{c.created_at ? ` · ${fmtDate(c.created_at)}` : ''}
-              </option>
-            ))}
+            {selectedCase && !cases.includes(selectedCase) && <option value={selectedCase}>{selectedCase}</option>}
+            {cases.map(id => <option key={id} value={id}>{id}</option>)}
           </select>
           <button
             style={S.iconBtn}
             title="Reload"
-            onClick={() => selectedCase && loadOcr(selectedCase)}
+            onClick={() => setRefresh(value => value + 1)}
           >
             <RefreshCw size={15} />
           </button>
