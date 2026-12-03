@@ -17,68 +17,49 @@ An end-to-end title verification platform for **Karnataka property documents**. 
 ## System Architecture
 
 ```mermaid
-flowchart TB
-    user(["Buyer · Bank · Advocate"])
-    web["<b>Web app</b> · React 19 + Vite<br/>Dashboard · Title chain · Report + PDF download"]
-    api["<b>API</b> · FastAPI + JWT<br/>cases · results · verify · report.pdf"]
+flowchart LR
+    browser["Browser<br/>React workspace and developer dashboard"]
+    api["FastAPI<br/>Access, cases and reports"]
+    queue[("Redis<br/>Celery queue, locks and traces")]
+    worker["Celery worker<br/>Document pipeline and agents"]
+    mysql[("MySQL<br/>Cases, documents and verification")]
+    files[("Shared files<br/>Uploads and processing artifacts")]
+    ocr["Sarvam OCR"]
+    models["OpenAI or Gemini<br/>Configured agent model"]
 
-    subgraph WORK["Background work · Celery workers"]
-        direction LR
-        pipe["<b>Document pipeline</b><br/>preprocess → OCR → merge<br/>→ classify → persist"]
-        phaseA["<b>Phase A</b><br/>ClearTitle agent<br/>builds the title chain"]
-        phaseB["<b>Phase B</b><br/>Lead · Examiner<br/>· Report writer"]
-        pipe -->|"finalize"| phaseA -->|"Verify title"| phaseB
-    end
-
-    subgraph EXT["External services"]
-        direction LR
-        sarvam["Sarvam OCR<br/>Kannada + English"]
-        llm["LLM provider<br/>GPT-6 Luna · Gemini"]
-        sarvam ~~~ llm
-    end
-
-    subgraph DATA["Storage"]
-        direction LR
-        mysql[("MySQL<br/>cases · documents · chains<br/>case files · runs · reports")]
-        redis[("Redis<br/>broker · state")]
-        files[("outputs/ · uploads/<br/>PDFs · OCR text")]
-        mysql ~~~ redis ~~~ files
-    end
-
-    user --> web -->|"REST"| api --> WORK
-    WORK --> EXT
-    WORK --> DATA
-
-    classDef actor fill:#fff7ed,stroke:#ea580c,color:#7c2d12,stroke-width:1.5px
-    classDef box fill:#ffffff,stroke:#d6d3d1,color:#1c1917
-    classDef agent fill:#fff7ed,stroke:#ea580c,color:#7c2d12,stroke-width:1.5px
-    classDef store fill:#f5f5f4,stroke:#a8a29e,color:#1c1917
-    class user actor
-    class web,api,pipe,sarvam,llm box
-    class phaseA,phaseB agent
-    class mysql,redis,files store
-    style WORK fill:#fffaf5,stroke:#fed7aa
-    style EXT fill:#fafaf9,stroke:#e7e5e4
-    style DATA fill:#fafaf9,stroke:#e7e5e4
+    browser <-->|"HTTP requests and results"| api
+    api -->|"Enqueue jobs"| queue -->|"Dispatch jobs"| worker
+    api <-->|"Read and write"| mysql
+    worker <-->|"Read and write"| mysql
+    api <--> files
+    worker <--> files
+    worker <-->|"OCR requests and page text"| ocr
+    worker <-->|"Model calls and tool requests"| models
 ```
 
 ### How a case flows
 
 ```mermaid
-flowchart LR
-    A["Upload PDFs"] --> B["OCR + classify<br/>each document"]
-    B --> C["Phase A<br/>title chain from EC,<br/>mutation and RTC"]
-    C --> D["Phase B<br/>verify each transfer<br/>root → present owner"]
-    D --> E["Property today<br/>encumbrances · revenue<br/>· tax and approvals"]
-    E --> F["Report writer<br/>Report of Investigation<br/>of Title"]
-    F --> G["Report page<br/>+ PDF download"]
-    D -. "missing document" .-> H["Request to user<br/>one upload per document"]
-    H -. "upload" .-> D
-
-    classDef step fill:#ffffff,stroke:#d6d3d1,color:#1c1917
-    classDef key fill:#fff7ed,stroke:#ea580c,color:#7c2d12,stroke-width:1.5px
-    class A,B,E,G,H step
-    class C,D,F key
+sequenceDiagram
+    participant B as Browser
+    participant A as FastAPI
+    participant Q as Redis
+    participant W as Celery worker
+    participant D as MySQL
+    B->>A: Upload PDFs and start processing
+    A->>D: Create case and document records
+    A->>Q: Queue document chains
+    Q->>W: Dispatch stages and finalize the batch
+    W->>D: Save OCR, document status and Phase A chain
+    B->>A: Poll status and fetch chain
+    A-->>B: Return case results
+    B->>A: Start Phase B verification
+    A->>Q: Queue verification
+    Q->>W: Dispatch verification
+    W->>D: Save Case File, findings and report
+    B->>A: Fetch report or download PDF
+    A->>D: Load saved report
+    A-->>B: Return report or PDF
 ```
 
 ### Key Components
@@ -102,7 +83,19 @@ The application's job is to make dishonest shortcuts impossible; the agent's job
 1. **List the documents** from their summaries.
 2. **Read every history document in full**: the encumbrance certificate, mutation records and RTC (pahani). Property register cards are excluded.
 3. **Open title deeds only on the path**: to extend the chain back through a deed recital, or to settle a history entry that OCR left unclear.
-4. **Save the chain**: property identity, ordered transactions, and the documents still needed.
+4. **Save the chain.** Validate the read coverage and document references, then save the property identity and ordered transfers.
+
+```mermaid
+flowchart TD
+    A["Load document types and summaries"] --> B{"History document available?"}
+    B -->|"No"| C["Pause and request an encumbrance certificate"]
+    B -->|"Yes"| D["Read all history documents end to end"]
+    D --> E["Identify the target parcel and trace ownership backward"]
+    E --> F["Read relevant deeds for recitals or ambiguities"]
+    F --> G{"Full reads and sources validated?"}
+    G -->|"Retry with feedback"| E
+    G -->|"Yes"| H["Save the chain and unresolved gaps"]
+```
 
 | Guarantee | Rule |
 |---|---|
@@ -117,37 +110,21 @@ The application's job is to make dishonest shortcuts impossible; the agent's job
 ## Phase B — How Verification Works
 
 ```mermaid
-flowchart TB
-    subgraph LEAD["Lead Examiner · one agent, 8 tools"]
-        direction LR
-        read["Read<br/>examine every document"] --> fix["Fix the chain<br/>insert · remove"]
-        fix --> rec["Record each transfer<br/>oldest first"]
-        rec --> today["Record the<br/>property today"]
-        today --> close["Close"]
-    end
-
-    examiner["Document Examiner<br/>reads one document end to end<br/>→ cited facts F1, F2 …"]
-    gates{{"Gates in code<br/>real quotes · EC never proves a transfer<br/>order · no repeats · nothing left open"}}
-    casefile[("Case File<br/>transfers · property today<br/>requests · examiner reports")]
-    writer["Report writer<br/>Report of Investigation of Title"]
-    pdf["PDF<br/>reportlab"]
-
-    read <--> examiner
-    rec --> gates
-    today --> gates
-    gates -->|"saved"| casefile
-    close -->|"closure gate passes"| writer
-    casefile --> writer
-    writer --> pdf
-
-    classDef agent fill:#fff7ed,stroke:#ea580c,color:#7c2d12,stroke-width:1.5px
-    classDef box fill:#ffffff,stroke:#d6d3d1,color:#1c1917
-    classDef store fill:#f5f5f4,stroke:#a8a29e,color:#1c1917
-    class read,fix,rec,today,close box
-    class examiner,writer agent
-    class casefile store
-    class pdf box
-    style LEAD fill:#fffaf5,stroke:#fed7aa
+flowchart TD
+    A["Start verification"] --> B[("Load or seed the Case File")]
+    B --> C["Lead Examiner reviews transfers and property today"]
+    C <-->|"Document and page facts"| D["Document Examiner"]
+    C --> E{"Evidence checks"}
+    E -->|"Record needs correction"| C
+    E -->|"Accepted records"| F[("Save updated Case File")]
+    F --> G{"Closure checks pass?"}
+    G -->|"Work remains"| C
+    G -->|"Ready"| H["Compute opinion and write report"]
+    H --> I[("Save report version")]
+    I --> J["Workspace and PDF download"]
+    F -->|"Outstanding proof"| K["Document request"]
+    K -->|"Requested document uploaded and processed"| L["Incremental verification"]
+    L --> B
 ```
 
 **The Case File** is the agent's memory: one JSON document per case (`verification_case_files`), saved after every step, so a run can be resumed or continued.
@@ -159,7 +136,7 @@ flowchart TB
 | `requests[]` | Documents asked of the user, filed and closed automatically from the missing documents | Code |
 | `documents{}` | Each document's examiner report: cited facts, recitals, unexpected findings | Document Examiner |
 
-**Results are worked out by code, never chosen by the model.** Any high concern, or a break with no missing document, makes a transfer `defective`. Otherwise a missing document makes it `documents_missing`, and any concern makes it `verified_with_concerns`. With none of these it is `verified`. The writer decides the opinion (`CLEAR`, `CLEAR_SUBJECT_TO` or `NOT_CLEAR`), and a gate checks that it agrees with the records.
+**Results are worked out by code, never chosen by the model.** Any high concern, or a break with no missing document, makes a transfer `defective`. Otherwise a missing document makes it `documents_missing`, and any concern makes it `verified_with_concerns`. With none of these it is `verified`. The application computes the required opinion (`CLEAR`, `CLEAR_SUBJECT_TO` or `NOT_CLEAR`). The report writer explains it, and validation checks that the output agrees with the records.
 
 **Lead tools:** `view_case_file`, `examine_document`, `read_pages`, `record_transfer`, `insert_transfer`, `remove_transfer`, `record_property_today`, `set_aside`. The tools that change the Case File run one at a time.
 
@@ -250,7 +227,7 @@ docker compose up --build
 
 | Service | URL / Port | Purpose |
 |---|---|---|
-| **App (FastAPI + React SPA)** | http://localhost:8000 | Main application; open `/#/app` for the dashboard |
+| **App (FastAPI + React SPA)** | http://localhost:8000 | Main application; open `/app` for the dashboard |
 | **phpMyAdmin** | http://localhost:8080 | Browse MySQL data in the browser |
 | **MySQL** | `127.0.0.1:3307` | Database (exposed for GUI tools) |
 | **Redis** | internal only | Celery broker + state store |
@@ -260,7 +237,7 @@ Rebuild with `docker compose up --build` after changing code: the React SPA is b
 
 ### 3. Verify a property
 
-1. Open `/#/app`, upload the property PDFs and press **Process**. The five-stage pipeline runs live.
+1. Open `/app`, upload the property PDFs and press **Process**. Five stages run per document, followed by one case finalizer.
 2. When processing completes, **Phase A** builds the title chain. If no history document was uploaded, the dashboard asks for the Encumbrance Certificate.
 3. Press **Verify title**. The verification steps appear live as the agent works through each transfer.
 4. The **Title chain** page shows each transfer with its documents, concerns and result, plus the property today.
@@ -290,7 +267,22 @@ When deployed via Docker, the built SPA is served by FastAPI from `frontend/dist
 
 ## Inspecting the Database
 
-**phpMyAdmin:** open http://localhost:8080. Tables: `users`, `cases`, `documents`, `title_chains`, `verification_case_files`, `verification_runs`, `verification_events`, `due_diligence_reports`.
+**phpMyAdmin:** open http://localhost:8080 with the credentials configured for the local MySQL service.
+
+The diagram shows logical relationships in the application. `verification_case_files` uses `case_id` as its primary key. A report version is unique within its case.
+
+```mermaid
+erDiagram
+    USERS o|--o{ CASES : owns
+    CASES ||--o{ DOCUMENTS : contains
+    CASES ||--o| TITLE_CHAINS : has
+    CASES ||--o| VERIFICATION_CASE_FILES : has
+    CASES ||--o{ VERIFICATION_RUNS : runs
+    VERIFICATION_RUNS ||--o{ VERIFICATION_EVENTS : emits
+    CASES ||--o{ DUE_DILIGENCE_REPORTS : versions
+```
+
+Two instance-wide tables hold developer settings. `provider_credentials` stores encrypted provider keys, and `agent_model_settings` stores the selected provider and model override.
 
 **GUI client** (MySQL Workbench, DBeaver, TablePlus): host `127.0.0.1`, port `3307`, user `root`, password `password`, database `property_ocr_v2`.
 
@@ -350,12 +342,20 @@ Most case endpoints accept an optional JWT. Guest cases work without auth; once 
 
 ## The Document Pipeline
 
-Every uploaded PDF goes through **5 stages**, each an idempotent Celery task, joined by a **chord**:
+Each PDF runs a chain of five Celery tasks. Celery groups those chains into a chord and invokes the case finalizer after the batch completes.
 
-```
-DOC_001 --> preprocess --> ocr --> merge --> classify --> persist --+
-DOC_002 --> preprocess --> ocr --> merge --> classify --> persist --+--> finalize --> title chain
-DOC_003 --> preprocess --> ocr --> merge --> classify --> persist --+
+```mermaid
+flowchart TD
+    A["Queue uploaded PDFs"] --> B
+    subgraph PerPDF["Repeat these stages for each PDF"]
+        direction LR
+        B["1. Preprocess"] --> C["2. OCR"] --> D["3. Merge"] --> E["4. Classify"] --> F["5. Persist"]
+    end
+    F --> G["Wait for all document chains"]
+    G --> H["6. Finalize the case"]
+    H --> I{"Does verification own the working chain?"}
+    I -->|"No, with a ready document"| J["Queue Phase A"]
+    I -->|"Yes, with new evidence to check"| K["Queue incremental Phase B"]
 ```
 
 | # | Stage | Work |
@@ -365,6 +365,7 @@ DOC_003 --> preprocess --> ocr --> merge --> classify --> persist --+
 | 3 | **Merge** | Deduplicate overlapping pages, re-join split tables, strip base64 blobs |
 | 4 | **Classify** | LLM classifies a bounded OCR prefix and writes a short summary; rules handle known formats |
 | 5 | **Persist** | Mark the document ready (`structured`) |
+| 6 | **Finalize the case** | Recompute case status, release the pipeline lock and decide what to queue |
 
 **Finalize** recomputes the case status and queues the chain build. Once verification has started for a case, new uploads go to an incremental verification run instead of a chain rebuild.
 
@@ -387,7 +388,7 @@ clearTitle/
 │   │   └── verify_report.txt        #   Phase B: report writer
 │   ├── skills/                      # playbooks the agents load (application code)
 │   │   ├── title_chain/             #   Phase A chain rules
-│   │   └── verification/            #   Phase B method + topic playbooks
+│   │   └── verification/            #   Phase B topic playbooks
 │   ├── routers/                     # HTTP only: auth, cases, results, verification
 │   ├── services/
 │   │   ├── document_processor.py    #   classification + summary
@@ -480,15 +481,23 @@ Add `--output-dir outputs/synthetic-live` to save the generated PDF and JSON for
 | Provider | Use | Typical cost |
 |---|---|---|
 | **Sarvam AI** | OCR | Usage-based (free tier available) |
-| **OpenAI** (`gpt-6-luna`) | Classification, Phase A, verification | A first verification run on a 20-document case is about $0.05–0.10, including examining every document. A re-run that reuses the saved examiner reports is about $0.02–0.03. Writing the report alone is about $0.01 |
+| **OpenAI** (`gpt-6-luna`) | Classification, Phase A, verification | A first verification run on a 20-document case is about $0.05–0.10, including examining every document. These are historical synthetic-run estimates. Selected models, case size, caching and retries affect actual usage. |
 | **Google Gemini** (optional) | Agents | Usage-based, when selected |
 
 ---
 
-## Worker Observability
+## Developer Dashboard
 
-The internal developer dashboard lives at `/admin/observability`. It has no
-customer navigation entry. To enable it, set `OBSERVABILITY_ADMIN_USER_IDS`
+| Page | What it shows |
+|---|---|
+| [Worker traces](http://localhost:8000/admin/observability) | Pipeline stages, agent runs, model usage, tool calls and retries |
+| [Architecture](http://localhost:8000/admin/architecture) | System topology, runtime sequence, pipeline stages and database relationships |
+| [Prompts and skills](http://localhost:8000/admin/instructions) | The prompts and playbooks packaged with the running app |
+| [Case File format](http://localhost:8000/admin/instructions?document=reference%2Fcase_file) | A synthetic example generated by the formatter that builds the Lead Examiner's initial snapshot |
+| [OCR viewer](http://localhost:8000/admin/ocr) | Raw OCR by case and document |
+| [Provider keys](http://localhost:8000/admin/provider-keys) | Replace provider keys and select an agent model |
+
+To enable these pages, set `OBSERVABILITY_ADMIN_USER_IDS`
 to the comma-separated IDs of existing developer accounts. A signed-in
 developer can get their account ID from the existing `GET /api/auth/me`
 response. Configure a randomly generated `JWT_SECRET_KEY` of at least
@@ -496,8 +505,28 @@ response. Configure a randomly generated `JWT_SECRET_KEY` of at least
 allowlist. Apply the configuration to both the API and worker, and sign in
 again if the signing key changed.
 
-The same developer accounts can open the raw OCR viewer at `/admin/ocr`
-from Worker traces. Its API also requires developer access.
+### Provider keys and model selection
+
+For Docker Compose, generate a 32-byte encryption secret once with
+`openssl rand -hex 32`. Save the output as `PROVIDER_KEYS_ENCRYPTION_KEY`
+in the deployment's `.env`, then run `docker compose up -d --build api worker`.
+Both services use the same secret to read encrypted provider keys. Keep it
+with your secure deployment backups so database restores can still decrypt them.
+
+Use **Provider keys** to replace credentials for OpenAI, Gemini or Sarvam.
+A saved key takes priority over that provider's environment key. The dashboard
+returns only credential status. New jobs read the saved key when creating a
+provider client. An active job may continue with the client it already opened.
+
+In the same page, choose OpenAI or Gemini and search directly in the **Model**
+field. The options come from the catalog available to the configured provider
+key. You can also enter a custom model ID. Choose a model that supports tool
+calling and structured outputs. Saving applies the override to future chain
+and verification runs without restarting Docker. **Use environment defaults**
+restores the deployment's default and per-role model settings. OCR and the
+document classification model keep their own configuration.
+
+### Worker observability
 
 The dashboard refreshes every five seconds. Filter by case ID, open any
 operation for model and tool metadata, or follow its trace to inspect nested
@@ -533,7 +562,7 @@ worker. Open a model or tool row inside its trace and select **Inspect input
 and output**. The inspector shows agent instructions, SDK-level request
 messages and tool schemas, model response content and tool calls, and tool
 arguments, results, or retry feedback. It omits provider-only reasoning and
-request headers. Earlier runs have no payloads.
+request headers. Only payloads captured while a case was enabled can be shown.
 
 Payloads can contain complete OCR and personal information. They are kept
 separately from worker stdout and the metadata stream, with a 24-hour Redis
@@ -740,4 +769,4 @@ Open **http://localhost:8000** in your browser.
 
 ---
 
-*Last updated: 24 November 2026*
+*Last updated: 3 December 2026*
