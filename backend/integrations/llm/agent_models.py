@@ -21,6 +21,8 @@ from backend.config import (
     OPENAI_API_VERSION,
 )
 from backend.integrations.llm.agent_llm import AgentLLMError
+from backend.services.agent_model_settings import model_override
+from backend.services.provider_keys import get_provider_key
 
 _MAX_OUTPUT_TOKENS = 32000
 
@@ -29,7 +31,7 @@ _MAX_OUTPUT_TOKENS = 32000
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 
 
-def build_agent_model(model_name: str | None = None) -> Model:
+def build_agent_model(model_name: str | None = None, *, provider: str | None = None) -> Model:
     """Return the agent model for ``CLEARTITLE_AGENT_PROVIDER``.
 
     Args:
@@ -39,8 +41,9 @@ def build_agent_model(model_name: str | None = None) -> Model:
     Raises:
         AgentLLMError: The provider is unknown or its API key is not set.
     """
-    name = model_name or CLEARTITLE_AGENT_MODEL
-    provider = (CLEARTITLE_AGENT_PROVIDER or "openai").lower()
+    selection = model_override() if provider is None else None
+    name = selection.model if selection else model_name or CLEARTITLE_AGENT_MODEL
+    provider = selection.provider if selection else (provider or CLEARTITLE_AGENT_PROVIDER or "openai").lower()
     if provider in {"openai", "luna"}:
         return _openai_model(name)
     if provider == "gemini":
@@ -53,21 +56,22 @@ def _openai_model(name: str) -> Model:
     from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
     from pydantic_ai.providers.openai import OpenAIProvider
 
-    if not OPENAI_API_KEY:
+    key = get_provider_key("openai", OPENAI_API_KEY)
+    if not key:
         raise AgentLLMError("OPENAI_API_KEY not set")
     client = AsyncOpenAI(
-        api_key=OPENAI_API_KEY,
+        api_key=key,
         base_url=OPENAI_API_BASE or None,
         default_query={"api-version": OPENAI_API_VERSION} if OPENAI_API_BASE else None,
     )
+    settings = OpenAIChatModelSettings(max_tokens=_MAX_OUTPUT_TOKENS)
+    # The GPT-6 Chat Completions backend accepts tool calls with reasoning disabled.
+    if name.lower().replace(" ", "-").startswith("gpt-6"):
+        settings["openai_reasoning_effort"] = "none"
     return OpenAIChatModel(
         name,
         provider=OpenAIProvider(openai_client=client),
-        # Chat Completions supports tool calls on this model family only
-        # with reasoning switched off.
-        settings=OpenAIChatModelSettings(
-            max_tokens=_MAX_OUTPUT_TOKENS, openai_reasoning_effort="none"
-        ),
+        settings=settings,
     )
 
 
@@ -75,10 +79,11 @@ def _gemini_model(name: str) -> Model:
     from pydantic_ai.models.google import GoogleModel, GoogleModelSettings
     from pydantic_ai.providers.google import GoogleProvider
 
-    if not GEMINI_API_KEY:
+    key = get_provider_key("gemini", GEMINI_API_KEY)
+    if not key:
         raise AgentLLMError("GEMINI_API_KEY not set")
     return GoogleModel(
         name,
-        provider=GoogleProvider(api_key=GEMINI_API_KEY),
+        provider=GoogleProvider(api_key=key),
         settings=GoogleModelSettings(temperature=0.0, max_tokens=_MAX_OUTPUT_TOKENS),
     )

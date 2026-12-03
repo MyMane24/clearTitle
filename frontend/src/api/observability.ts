@@ -1,5 +1,119 @@
 import { getToken } from './backend';
 
+export type Provider = 'openai' | 'gemini' | 'sarvam';
+export type AgentProvider = Exclude<Provider, 'sarvam'>;
+export interface ProviderModel {
+  id: string;
+  label: string;
+}
+
+export async function loadModelCatalog(provider: AgentProvider, signal: AbortSignal): Promise<ProviderModel[]> {
+  const token = getToken();
+  if (!token) throw new ObservationError(401);
+  const response = await fetch(`/api/admin/observability/agent-model/catalog/${provider}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) throw new ObservationError(response.status);
+  const data: { models: ProviderModel[] } = await response.json();
+  return data.models;
+}
+export interface AgentModelStatus {
+  provider: AgentProvider;
+  model: string;
+  source: 'dashboard' | 'environment';
+  updates_enabled: boolean;
+}
+
+export async function loadAgentModel(signal?: AbortSignal): Promise<AgentModelStatus> {
+  const token = getToken();
+  if (!token) throw new ObservationError(401);
+  const response = await fetch('/api/admin/observability/agent-model', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) throw new ObservationError(response.status);
+  return response.json();
+}
+
+export async function changeAgentModel(selection?: {
+  provider: AgentProvider;
+  model: string;
+}): Promise<void> {
+  const token = getToken();
+  if (!token) throw new ObservationError(401);
+  const response = await fetch('/api/admin/observability/agent-model', {
+    method: selection ? 'PUT' : 'DELETE',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: selection ? JSON.stringify(selection) : undefined,
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new ObservationError(response.status);
+}
+export type CredentialSource = 'dashboard' | 'environment' | 'missing';
+export interface ProviderKeyStatus {
+  updates_enabled: boolean;
+  providers: Record<Provider, CredentialSource>;
+}
+
+export async function loadProviderKeys(signal: AbortSignal): Promise<ProviderKeyStatus> {
+  const token = getToken();
+  if (!token) throw new ObservationError(401);
+  const response = await fetch('/api/admin/observability/provider-keys', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) throw new ObservationError(response.status);
+  return response.json();
+}
+
+export async function updateProviderKey(provider: Provider, key: string): Promise<void> {
+  const token = getToken();
+  if (!token) throw new ObservationError(401);
+  const response = await fetch(`/api/admin/observability/provider-keys/${provider}`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key }),
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new ObservationError(response.status);
+}
+
+export async function checkDeveloperAccess(signal: AbortSignal): Promise<void> {
+  const token = getToken();
+  if (!token) throw new ObservationError(401);
+  const response = await fetch('/api/admin/observability/access', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) throw new ObservationError(response.status);
+}
+
+export interface Instruction {
+  name: string;
+  text: string;
+}
+
+export async function loadInstructions(signal: AbortSignal): Promise<{
+  reference: Instruction[];
+  prompts: Instruction[];
+  skills: Instruction[];
+}> {
+  const token = getToken();
+  if (!token) throw new ObservationError(401);
+  const response = await fetch('/api/admin/observability/instructions', {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) throw new ObservationError(response.status);
+  return response.json();
+}
+
 export interface Observation {
   timestamp_ms: number;
   event: 'start' | 'end';

@@ -2,16 +2,16 @@
 
 Load when a partition or family settlement allotted the target property, or when one is recited or listed in a history document.
 
-> Draft. To be confirmed and extended by the product owner's lawyer instructions.
-
 ## Checks
-- The partition instrument is registered (or an oral partition is followed by mutation and is accepted only as stated).
+- Determine whether the writing itself effects the division or records a prior
+  oral arrangement. Check registration requirements for the instrument relied
+  upon. For a reported prior arrangement, look for evidence it was acted on
+  and that the relevant shares and schedules match. A mutation entry alone
+  does not prove division or transfer of an interest.
 - The schedule allotted to the transferor matches the target property.
-- All coparceners joined, including any minors through a guardian.
+- Reconcile the affected shares and who joined, including any omitted heir or
+  minor and how their interest was represented.
 - Mutation followed the partition.
-
-## Red flags
-A coparcener left out; the target parcel allotted to someone else; an unregistered partition deed relied on as title.
 
 ## Missing documents (list each one that is not uploaded)
 The partition deed, its schedule, and the mutation entry.

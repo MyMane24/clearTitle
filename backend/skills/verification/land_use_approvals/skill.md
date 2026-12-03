@@ -2,8 +2,6 @@
 
 Load when the property is or was agricultural land, a layout site, a house or a flat, and always when the property type changes between two transfers.
 
-> Draft. To be confirmed and extended by the product owner's lawyer instructions.
-
 ## Reading a change of property type
 Compare what each transfer conveyed with what the next one conveys. A change identifies which approvals to check. Establish each step from the records. Record applicable evidence on the affected transfer and in the current `tax_and_approvals` check. A conversion or approval alone never creates a transfer.
 
@@ -18,9 +16,11 @@ Compare what each transfer conveyed with what the next one conveys. A change ide
 - **Layout:** the approved layout plan from the planning authority, with this site in it; the khata for the site.
 - **Building:** the sanctioned building plan; the completion certificate; the occupancy
   certificate. List the completion and occupancy certificates as two separate documents.
-  A completion certificate issued by the licensed architect or engineer who supervised
-  the building satisfies this step; do not ask for a municipal or corporation-issued
-  completion certificate as well. The occupancy certificate is the local authority's.
+  An engineer's or architect's completion certificate may evidence physical completion.
+  Verify whether the applicable rules also require a certificate or acceptance
+  from a competent authority. An architect's certificate does not establish
+  permission to occupy. Match any occupancy permission to the building, phase
+  and unit it covers.
 - **Flat in an apartment project:**
   - the developer's right to build: a joint development agreement; a power of
     attorney from the landowner; or the developer's own title;
@@ -29,18 +29,19 @@ Compare what each transfer conveyed with what the next one conveys. A change ide
   - registration of the project with the real estate regulator, where the project falls under RERA (check the rules for the project's size and dates);
   - the apartment's khata.
 
-## Other checks
-- Restrictions on granted land (PTCL), inam or other non-alienation conditions; a sale of such land needs government permission.
-- Khata and property tax in the owner's name.
+Reconcile project and phase identifiers across the declaration or deed of
+apartment, sanctioned plan, RERA disclosure and sale schedule. Compare the
+specific unit, separately described areas and undivided land or common-area
+interest. RERA registration identifies the registered project scope; ownership
+and approvals still need their supporting instruments.
 
-## Red flags
-A site, house or flat sold out of agricultural land with no conversion; a site outside an approved layout; a building without a sanctioned plan or occupancy certificate; granted land sold without permission.
+Use the restricted-land playbook for grant conditions and the revenue-records playbook for khata and tax. Request each applicable missing approval separately.
 
-## Missing documents (list each one that is not uploaded)
-The conversion order, approved layout plan, sanctioned building plan, completion certificate, occupancy certificate, joint development agreement, RERA registration, khata extract, tax receipt.
-
-## Scope of approvals and grants
-Match the developer's authority, sanctioned plan, occupancy certificate and project disclosure to the applicable parcel, phase, block, site or unit. For a restricted grant, compare the grant terms, conveyance and permission against the same survey and extent. Cite the mismatch and name the specific approval or permission still needed.
+Distinguish a layout sanction, site release, construction approval, and
+occupation permission. Check each document's issuer, effective date, phase and
+conditions against the use and instrument being tested. Where an exemption or
+transition is asserted, record its verified basis or the specific matter that
+still needs confirmation.
 
 A conversion order can cover a parent parcel larger than a site in the approved
 layout. When the layout and schedule link the site to the converted survey and

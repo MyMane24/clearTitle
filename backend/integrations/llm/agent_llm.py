@@ -28,6 +28,8 @@ from backend.config import (
 )
 from backend.logger import get_logger
 from backend.observability import capture_payload, observe
+from backend.services.agent_model_settings import model_override
+from backend.services.provider_keys import get_provider_key
 
 logger = get_logger(__name__)
 
@@ -60,10 +62,11 @@ def _gemini_complete_json(
 
     from backend.integrations.llm.rate_limiter import gemini_limiter
 
-    if not GEMINI_API_KEY:
+    key = get_provider_key("gemini", GEMINI_API_KEY)
+    if not key:
         raise AgentLLMError("GEMINI_API_KEY not set")
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(api_key=key)
     system_instruction = system or "You are a careful property title-verification agent. Reply with JSON only."
     if schema:
         system_instruction += f"\n\nEXPECTED JSON SHAPE:\n{json.dumps(schema, indent=2)}"
@@ -108,13 +111,14 @@ def _openai_complete_json(
     prompt: str, *, model: str, schema: dict | None, system: str | None, task: str
 ) -> dict:
     """OpenAI-compatible provider for JSON mode (used for summaries)."""
-    if not OPENAI_API_KEY:
+    key = get_provider_key("openai", OPENAI_API_KEY)
+    if not key:
         raise AgentLLMError("OPENAI_API_KEY not set")
 
     from openai import OpenAI
 
     client = OpenAI(
-        api_key=OPENAI_API_KEY,
+        api_key=key,
         base_url=OPENAI_API_BASE or None,
         default_query={"api-version": OPENAI_API_VERSION} if OPENAI_API_BASE else None,
     )
@@ -169,8 +173,10 @@ _JSON_PROVIDERS: dict[str, Callable] = {
 def complete_json(
     prompt: str, *, schema: dict | None = None, system: str | None = None, task: str = "agent"
 ) -> dict:
-    provider = (CLEARTITLE_AGENT_PROVIDER or "gemini").lower()
+    selection = model_override()
+    provider = selection.provider if selection else (CLEARTITLE_AGENT_PROVIDER or "gemini").lower()
     fn = _JSON_PROVIDERS.get(provider)
     if fn is None:
         raise AgentLLMError(f"unknown agent provider {provider!r}")
-    return fn(prompt, model=CLEARTITLE_AGENT_MODEL, schema=schema, system=system, task=task)
+    model = selection.model if selection else CLEARTITLE_AGENT_MODEL
+    return fn(prompt, model=model, schema=schema, system=system, task=task)

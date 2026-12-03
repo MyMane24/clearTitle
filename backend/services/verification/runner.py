@@ -18,6 +18,7 @@ from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.usage import RunUsage
 
 from backend.config import (
+    CLEARTITLE_AGENT_PROVIDER,
     VERIFY_EXAMINER_MODEL,
     VERIFY_LEAD_CALL_BUDGET,
     VERIFY_LEAD_MODEL,
@@ -25,6 +26,7 @@ from backend.config import (
     VERIFY_RUN_COST_LIMIT_USD,
 )
 from backend.logger import get_logger
+from backend.services.agent_model_settings import AgentModelSelection, model_override
 from backend.services.verification import case_file as cf
 from backend.services.verification.agents import lead_agent
 from backend.services.verification.context import render_case_file
@@ -39,14 +41,20 @@ logger = get_logger(__name__)
 DONE, INCOMPLETE, ERROR = "done", "incomplete", "error"
 
 
-def check_cost(lead_usage: RunUsage, sub_usage: RunUsage) -> None:
+def check_cost(
+    lead_usage: RunUsage, sub_usage: RunUsage, selection: AgentModelSelection | None = None
+) -> None:
     """Stop the run once its estimated cost passes ``VERIFY_RUN_COST_LIMIT_USD``.
 
     Raises:
         CostLimitError: The Lead and examiner calls so far cost more than the cap.
     """
-    lead = estimate_cost(lead_usage, VERIFY_LEAD_MODEL)
-    sub = estimate_cost(sub_usage, VERIFY_EXAMINER_MODEL)
+    if selection:
+        lead = estimate_cost(lead_usage, selection.model, selection.provider)
+        sub = estimate_cost(sub_usage, selection.model, selection.provider)
+    else:
+        lead = estimate_cost(lead_usage, VERIFY_LEAD_MODEL)
+        sub = estimate_cost(sub_usage, VERIFY_EXAMINER_MODEL)
     if lead is None or sub is None:
         return
     if lead + sub > VERIFY_RUN_COST_LIMIT_USD:
@@ -62,15 +70,19 @@ class Models:
     lead: object
     examiner: object
     report: object
+    selection: AgentModelSelection | None = None
 
 
 def default_models() -> Models:
     from backend.integrations.llm.agent_models import build_agent_model
 
+    selection = model_override()
+    provider = selection.provider if selection else CLEARTITLE_AGENT_PROVIDER or "openai"
     return Models(
-        lead=build_agent_model(VERIFY_LEAD_MODEL),
-        examiner=build_agent_model(VERIFY_EXAMINER_MODEL),
-        report=build_agent_model(VERIFY_REPORT_MODEL),
+        lead=build_agent_model(selection.model if selection else VERIFY_LEAD_MODEL, provider=provider),
+        examiner=build_agent_model(selection.model if selection else VERIFY_EXAMINER_MODEL, provider=provider),
+        report=build_agent_model(selection.model if selection else VERIFY_REPORT_MODEL, provider=provider),
+        selection=selection,
     )
 
 
@@ -197,7 +209,7 @@ async def run(
             async for node in agent_run:
                 record_node(node, emit)
                 version = store.save_case_file(case, version)
-                check_cost(agent_run.usage, deps.sub_usage)
+                check_cost(agent_run.usage, deps.sub_usage, models.selection)
             closing = agent_run.result.output.summary
         emit("run", "All checks closed. Writing the due diligence report.", run_id)
         previous = store.latest_report(case_id)

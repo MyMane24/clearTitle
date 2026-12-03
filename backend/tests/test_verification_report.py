@@ -125,7 +125,9 @@ def test_internal_ids_and_wrong_owners_are_refused():
 
 def test_the_opinion_must_agree_with_the_records():
     case = verified(new_case_file())
+    assert "Required opinion from the Case File: CLEAR\n" in report_input(case)
     case.transfers[2].concerns = [cf.Concern(severity="high", text="Vendor was a minor.")]
+    assert "Required opinion from the Case File: NOT_CLEAR\n" in report_input(case)
     assert any("must be NOT_CLEAR" in p for p in report_problems(case, written(case)))
 
 
@@ -135,6 +137,7 @@ def test_missing_deed_requires_a_conditional_opinion_without_a_defect():
         cf.ProofDocument(name="Registered sale deed", proves="The conveyance.", status="missing")
     ]
     problems = report_problems(case, written(case, opinion="NOT_CLEAR"))
+    assert "Required opinion from the Case File: CLEAR_SUBJECT_TO\n" in report_input(case)
     assert any("must be CLEAR_SUBJECT_TO" in problem for problem in problems)
     assert report_problems(case, written(case, opinion="CLEAR_SUBJECT_TO")) == []
 

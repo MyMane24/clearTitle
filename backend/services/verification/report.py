@@ -61,8 +61,8 @@ report_agent = Agent(
 # -- Gates --------------------------------------------------------------------
 
 
-def opinion_problems(case: CaseFile, opinion: Opinion) -> list[str]:
-    """Why ``opinion`` is inconsistent with the Case File, if it is."""
+def _case_opinion(case: CaseFile) -> tuple[Opinion, list[str]]:
+    """Derive the opinion and its governing conditions from the Case File."""
     window = case.window()
     defects = [
         f"{transfer_name(t)} is defective" for t in window if transfer_result(t) == "defective"
@@ -87,20 +87,24 @@ def opinion_problems(case: CaseFile, opinion: Opinion) -> list[str]:
         if entry.examination_error
     ]
     if defects:
-        return [] if opinion == "NOT_CLEAR" else [
-            f"The opinion must be NOT_CLEAR because {'; '.join(defects)}."
-        ]
+        return "NOT_CLEAR", defects
     if any(request.status in ("open", "received") for request in case.requests):
         reservations.append("requested evidence is still outstanding")
-    if reservations:
-        if opinion == "CLEAR_SUBJECT_TO":
-            return []
-        reason = "; ".join(reservations)
+    return ("CLEAR_SUBJECT_TO", reservations) if reservations else ("CLEAR", [])
+
+
+def opinion_problems(case: CaseFile, opinion: Opinion) -> list[str]:
+    """Why ``opinion`` is inconsistent with the Case File, if it is."""
+    expected, grounds = _case_opinion(case)
+    if opinion == expected:
+        return []
+    reason = "; ".join(grounds)
+    if expected == "NOT_CLEAR":
+        return [f"The opinion must be NOT_CLEAR because {reason}."]
+    if expected == "CLEAR_SUBJECT_TO":
         return [f"The opinion cannot be {opinion}. It must be CLEAR_SUBJECT_TO because {reason}. "
                 "State the outstanding conditions in the certificate."]
-    if opinion != "CLEAR":
-        return ["The opinion must be CLEAR because the Case File records no defects or conditions."]
-    return []
+    return ["The opinion must be CLEAR because the Case File records no defects or conditions."]
 
 
 REASONS_MAX, REASON_CHARS = 2, 140
@@ -455,9 +459,12 @@ def report_input(case: CaseFile) -> str:
         if entry.examination_error
     ]
     owners = case.transfers[-1].transaction.transferees if case.transfers else []
+    opinion, grounds = _case_opinion(case)
     return "\n".join(
         [
             "Write the Report of Investigation of Title from these results.",
+            f"Required opinion from the Case File: {opinion}",
+            *(f"- {ground}" for ground in grounds),
             f"Present owners (last transfer): {', '.join(owners) or 'not known'}",
             "",
             "EARLIER HISTORY",

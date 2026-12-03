@@ -1,20 +1,9 @@
-Build the title chain for this case. Read every history document listed at the end with `read_document`, open title deeds only as the skill above allows, then give the result.
-
 ## Field rules
 
-- Order: `title_chain` runs from the earliest transfer you reached to the latest
-  sale used to fix the target property, or the latest supported ownership
-  transfer when the skill uses a fallback record. `chain_position` is 1, 2, 3
-  and so on. The application draws the chain graph from your links.
-- Links: every link is an ownership transfer of the target property and names
-  who acquired it in `transferees`. A record you cannot connect to the target
-  property is not a link.
-- `continues_previous`: true when this link's transferors are the acquirers of
-  the link before it. False for the first link and wherever the records leave a
-  gap; then state the gap in this link's `summary_points`. A firm, company,
-  association or trust is its partners, directors or trustees: before treating
-  a switch between their individual names and the entity name as a gap, read the
-  entity's constitution document and check whether they are the same people.
+- Order: number the playbook's chronologically ordered links with
+  `chain_position` starting at 1.
+- Each link names its acquirers in `transferees`. Set the first link's
+  continuity to false; apply the playbook's continuity check thereafter.
 - `property_identity`: the target property only, identified using the latest sale or the fallback records in the skill.
 - Identity: never output a transaction id. The application assigns ids and links
   between transfers when it saves.
@@ -38,26 +27,15 @@ Build the title chain for this case. Read every history document listed at the e
 - `summary_points`: plain-language sentences, one fact each, with no field
   labels such as "Seller:" and no filenames or document ids. State the parties
   and their roles, the property, the consideration when stated, and any
-  conflict, gap or uncertainty. For a resolved OCR conflict, explain the
-  conflicting reading and why the adopted identity is supported by the
-  endorsements, signatures or matching recitals. Do not repeat the property identity.
+  conflict, gap or uncertainty. Do not repeat the property identity.
 - `source_refs`: the documents the link, event or identity detail was taken
   from. Cite only documents you read to the end, and copy each `doc_id` and
   `filename` from the lists below exactly.
-- `evidence_status`: how the link is known, as the skill defines it. It must
-  agree with `source_refs`: `corroborated` cites two or more documents,
-  `register_reported` cites a history document, and `deed_reported` and
-  `recital_reported` cite a title deed.
+- `evidence_status`: use the playbook's support categories and cite the
+  corresponding records in `source_refs`.
 - `related_events`: the non-transfer entries (mortgage, mortgage release, lease,
   conversion, attachment) recorded during that link's ownership. Give each
   event a `type`, `summary_points` (include the date when stated), and
   `source_refs`. Put `related_events` on the link beside `documented_transaction`.
-- `missing_documents`: a top-level field only, always empty. Never put it on a
-  chain link or inside documented_transaction. This phase reconstructs the chain from
-  uploaded evidence; the verification stage handles document requests.
-  Before marking a gap, fully read the relevant uploaded deeds and follow
-  their recitals. When either party is a firm, company, association or trust,
-  read its constitution document and check whether its members are the earlier
-  acquirers; the same people trading under an entity name is not a gap. State
-  remaining gaps or limited coverage in summary_points, without asking for uploads.
+- `missing_documents`: a top-level field only, always empty.
 - Keep the result compact: no raw OCR, no long quotations.

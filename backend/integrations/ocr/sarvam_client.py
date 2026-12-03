@@ -17,6 +17,7 @@ import fitz  # PyMuPDF
 from sarvamai import SarvamAI
 
 from backend.config import SARVAM_API_KEY
+from backend.services.provider_keys import get_provider_key
 
 CHUNK_SIZE      = 10               # Sarvam hard limit
 CHUNK_OVERLAP   = 1                # overlap pages between chunks
@@ -42,21 +43,17 @@ class ChunkResult:
     error:       str  = ""
 
 
-_sarvam_client = None
-
 def _get_sarvam_client():
-    global _sarvam_client
-    if _sarvam_client is None:
-        if not SARVAM_API_KEY:
-            raise ValueError("SARVAM_API_KEY not set in .env")
-        client = SarvamAI(api_subscription_key=SARVAM_API_KEY)
-        if not hasattr(client, "document_intelligence"):
-            raise RuntimeError(
-                "Installed sarvamai SDK does not include document_intelligence. "
-                "Install sarvamai>=0.1.28."
-            )
-        _sarvam_client = client
-    return _sarvam_client
+    key = get_provider_key("sarvam", SARVAM_API_KEY)
+    if not key:
+        raise ValueError("SARVAM_API_KEY is not configured")
+    client = SarvamAI(api_subscription_key=key)
+    if not hasattr(client, "document_intelligence"):
+        raise RuntimeError(
+            "Installed sarvamai SDK does not include document_intelligence. "
+            "Install sarvamai>=0.1.28."
+        )
+    return client
 
 
 def run_sarvam_ocr(pdf_path: Path, out_dir: Path) -> list[ChunkResult]:

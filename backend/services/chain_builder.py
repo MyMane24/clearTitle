@@ -634,7 +634,7 @@ def _task(history: list[dict], deeds: list[dict]) -> str:
             "--- HISTORY DOCUMENTS (read every one to the end) ---",
             *history_lines,
             "",
-            "--- TITLE DEEDS (open one only to extend or confirm a link) ---",
+            "--- TITLE DEEDS (open as directed by the playbook) ---",
             *(deed_lines or ["None uploaded."]),
         ]
     )

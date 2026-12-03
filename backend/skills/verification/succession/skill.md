@@ -2,28 +2,31 @@
 
 Load when an owner died and the property passed to heirs, by will or by intestate succession.
 
-> Draft. To be confirmed and extended by the product owner's lawyer instructions.
-
 ## How it is proved
-- Inheritance without a will is a transfer by law. **It needs no registered deed.** Add it to the chain as a "Succession" transfer from the deceased to the heirs.
+- Intestate inheritance transfers by law. Use the evidence below to identify the heirs and their shares.
 - A death certificate establishes who died and when. Use heirship records or a will to establish who acquired the property. When the evidence reports the ownership change, use `insert_transfer` for the succession if it is absent from the chain. Record any remaining heirship concern or required document on that succession.
 - **Intestate succession** is proved by:
   - the death certificate (who died, and when);
-  - who the legal heirs are: a family tree, surviving family members certificate, legal heir certificate or succession certificate;
-  - the mutation (or khata) entry in the heirs' names.
+  - who survived the deceased: a family tree, surviving family members certificate, legal heir certificate, or relevant adjudication;
+  - the applicable succession law and the shares that follow from the dates and facts it requires;
+  - the mutation or khata as corroboration of the recorded names.
+- Check the scope of a document called a succession certificate. A certificate
+  confined to debts or securities does not establish succession to the land.
 - **Succession under a will** is proved by the will, its proper execution, and probate or letters of administration where the law requires them, followed by mutation.
 
 ## Checks
 - The death is before the heirs' transfer.
-- Every heir named in the heirship document joins the later transfer, or releases their share by a registered release deed.
-- A minor heir's share is sold only with court permission (see `minor_property`).
-- Heirs are never inferred from similar names.
+- Account for each heir whose share the later instrument purports to convey,
+  including any intervening succession, partition, or release. Check whether
+  the deceased held self-acquired, joint, or coparcenary property when that
+  affects the calculation. Use applicable dates and facts, including any
+  relevant prior disposition. Never infer someone's personal law from their name.
+- For a minor heir's interest, apply the capacity and permission checks in `minor_property`.
 
 ## Missing documents (list each one that is not uploaded)
 - Death certificate, if not uploaded.
 - A heirship document (family tree or legal heir certificate), if not uploaded.
 - The mutation in the heirs' names, if the revenue records do not show it.
-- A registered release deed from each heir who did not join the later transfer.
 - For a will: the will, and probate where required.
 
 ## Share reconciliation

@@ -1,20 +1,20 @@
 # Skill: Revenue records
 
-Load once per case to check that the RTC and mutation records follow the title.
-
-> Draft. To be confirmed and extended by the product owner's lawyer instructions.
-
-## Checks
-- A mutation entry after each transfer, naming the acquirer.
-- The current RTC holder is the current owner.
-- Survey and hissa numbers and extents agree across RTC, mutation and deeds; sub-divisions are recorded.
-- Tenure, grant or government land entries.
-
-## Red flags
-RTC still in a previous owner's name; extent mismatch; government or grant land entries.
-
-## Missing documents (list each one that is not uploaded)
-Mutation register extract, current RTC, survey sketch or hissa tippani.
-
-## Parcel reconciliation
-Use the mutation and survey sketch to link parent and new survey or hissa numbers. Compare extent and boundaries and request the specific extract needed to resolve any mismatch. Use RTC, mutation and khata as corroboration of parcel history and recorded holders. Establish ownership through acquisition evidence.
+- Read historical RTC and mutation records in date order. Check whether the
+  current RTC and mutation name the title holder. Follow each material mutation
+  or Pauti Khata entry to its referenced instrument or succession evidence.
+  Recorded holder, cultivator and tenure entries corroborate facts within
+  their scope. Use acquisition evidence to establish ownership.
+- For a subdivision, match parent and derived survey numbers, hissa, extent
+  and boundaries. Use Akarband or Tippani for survey particulars and Phodi,
+  Durasthi, 11E or a village map for the specific parcel link. Request the
+  relevant extract if the documents leave a mismatch.
+- Preserve Kannada identifiers in citations. Compare underlying numbers and
+  places across transliterations. For an ambiguous digit or subdivision,
+  request a legible copy or certified record.
+- Match khata, e-Khata, property ID and tax receipts to authority, parcel,
+  recorded holder and assessment period. A receipt shows payment. Missing
+  tax evidence alone does not establish a title defect.
+- Compare cadastral and conveyed extent, including any Kharab or public-use
+  portion. Check the survey entry or operative order if its treatment affects
+  the conveyable land. Use the restricted-land skill for tenure or grant flags.

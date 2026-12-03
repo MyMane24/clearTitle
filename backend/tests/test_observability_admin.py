@@ -13,7 +13,7 @@ from backend.integrations.redis import observations
 from backend.routers import observability as admin
 from backend.routers import results
 from backend.routers.observability import router
-from backend.services import auth
+from backend.services import auth, provider_keys
 
 
 def test_only_explicitly_allowed_account_can_read_observations(monkeypatch):
@@ -45,6 +45,46 @@ def test_only_explicitly_allowed_account_can_read_observations(monkeypatch):
         return {"Authorization": f"Bearer {token}"}
 
     path = "/admin/observability"
+    key_path = f"{path}/provider-keys"
+    fake_key = "synthetic-key-for-rotation"
+    stored: dict[str, bytes] = {}
+    monkeypatch.setattr(config, "PROVIDER_KEYS_ENCRYPTION_KEY", "ab" * 32)
+    monkeypatch.setattr(provider_keys.provider_credentials, "load_ciphertext", stored.get)
+    monkeypatch.setattr(provider_keys.provider_credentials, "save_ciphertext", stored.__setitem__)
+    assert client.get(key_path).status_code == 401
+    assert client.put(
+        f"{key_path}/openai", headers=headers("customer"), json={"key": fake_key}
+    ).status_code == 403
+    assert not stored
+    assert client.put(
+        f"{key_path}/openai", headers=headers("developer"), json={"key": fake_key}
+    ).status_code == 204
+    assert fake_key.encode() not in stored["openai"]
+    assert provider_keys.get_provider_key("openai", "environment-key") == fake_key
+    assert provider_keys.get_provider_key("gemini", "environment-key") == "environment-key"
+    status = client.get(key_path, headers=headers("developer"))
+    assert status.json()["providers"]["openai"] == "dashboard"
+    assert fake_key not in status.text
+    invalid = client.put(
+        f"{key_path}/openai", headers=headers("developer"), json={"key": [fake_key]}
+    )
+    assert invalid.status_code == 400 and fake_key not in invalid.text
+    assert client.get(f"{path}/access").status_code == 401
+    assert client.get(f"{path}/access", headers=headers("customer")).status_code == 403
+    assert client.get(f"{path}/access", headers=headers("developer")).status_code == 204
+    instructions = f"{path}/instructions"
+    assert client.get(instructions).status_code == 401
+    assert client.get(instructions, headers=headers("customer")).status_code == 403
+    library = client.get(instructions, headers=headers("developer"))
+    reference, = library.json()["reference"]
+    assert reference["name"] == "case_file"
+    assert reference["text"].startswith("CASE FILE (case SYN-REFERENCE)")
+    assert "Certified sale deed No. 912/2019" in reference["text"]
+    assert "STILL TO DO BEFORE CLOSING" in reference["text"]
+    assert library.headers["cache-control"] == "no-store"
+    assert any(item["name"] == "verify_lead_system" for item in library.json()["prompts"])
+    assert any(item["name"] == "verification/restricted_land" for item in library.json()["skills"])
+    assert all(item["name"] != "verification" for item in library.json()["skills"])
     assert client.get(path).status_code == 401
     assert client.get(path, headers=headers("customer")).status_code == 403
     assert not reads
@@ -63,6 +103,52 @@ def test_only_explicitly_allowed_account_can_read_observations(monkeypatch):
     assert reads == [("case-1", trace)]
     monkeypatch.setattr(config, "OBSERVABILITY_DASHBOARD_ENABLED", False)
     assert client.get(path, headers=headers("developer")).status_code == 403
+
+
+def test_developer_model_selection_drives_new_runs(monkeypatch):
+    from backend.integrations.llm import agent_models, model_catalog
+    from backend.services import agent_model_settings as settings
+    from backend.services.verification.runner import default_models
+
+    app = FastAPI()
+    app.include_router(router)
+    client = TestClient(app)
+    monkeypatch.setattr(config, "OBSERVABILITY_DASHBOARD_ENABLED", True)
+    monkeypatch.setattr(config, "OBSERVABILITY_ADMIN_USER_IDS", frozenset({"developer"}))
+    monkeypatch.setattr(config, "PROVIDER_KEYS_ENCRYPTION_KEY", "ab" * 32)
+    monkeypatch.setattr(auth, "JWT_SECRET_KEY", "test-signing-key-for-agent-model-access")
+    monkeypatch.setattr(auth, "get_user_by_id", lambda user_id: {"id": user_id})
+    row = {}
+    monkeypatch.setattr(settings.repository, "load", lambda: row.get(1))
+    monkeypatch.setattr(
+        settings.repository, "save", lambda provider, model: row.update({1: (provider, model)})
+    )
+    monkeypatch.setattr(settings.repository, "clear", row.clear)
+    monkeypatch.setattr(agent_models, "_gemini_model", lambda model: ("gemini", model))
+
+    token = auth.create_access_token("developer", "dev@example.test")
+    headers = {"Authorization": f"Bearer {token}"}
+    path = "/admin/observability/agent-model"
+    monkeypatch.setattr(model_catalog, "get_provider_key", lambda provider, fallback: "synthetic")
+    monkeypatch.setattr(model_catalog, "_openai_models", lambda key: {"gpt-test": "gpt-test"})
+    monkeypatch.setattr(model_catalog, "_gemini_models", lambda key: {"gemini-test": "Gemini Test"})
+    assert client.get(f"{path}/catalog/openai").status_code == 401
+    assert client.get(f"{path}/catalog/openai", headers=headers).json() == {
+        "models": [{"id": "gpt-test", "label": "gpt-test"}]
+    }
+    assert client.get(f"{path}/catalog/gemini", headers=headers).json() == {
+        "models": [{"id": "gemini-test", "label": "Gemini Test"}]
+    }
+    body = {"provider": "gemini", "model": "synthetic-model"}
+    assert client.put(path, json=body).status_code == 401
+    assert client.get(path, headers=headers).json()["source"] == "environment"
+    assert client.put(path, json=body, headers=headers).status_code == 204
+    assert client.get(path, headers=headers).json()["source"] == "dashboard"
+    assert agent_models.build_agent_model() == ("gemini", "synthetic-model")
+    models = default_models()
+    assert models.lead == models.examiner == models.report == ("gemini", "synthetic-model")
+    assert client.delete(path, headers=headers).status_code == 204
+    assert client.get(path, headers=headers).json()["source"] == "environment"
 
 
 def test_raw_ocr_requires_developer_access_even_for_the_case_owner(monkeypatch):

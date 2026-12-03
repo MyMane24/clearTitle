@@ -51,13 +51,16 @@ def test_after_compaction_history_is_append_only_again(monkeypatch):
 
 
 def test_all_playbooks_go_into_the_instructions(tmp_path):
-    (tmp_path / "skill.md").write_text("# Playbook: Verify\n\nMethod.", encoding="utf-8")
+    (tmp_path / "encumbrances").mkdir()
+    (tmp_path / "encumbrances" / "skill.md").write_text(
+        "# Skill: Encumbrances\n\nChecks.", encoding="utf-8"
+    )
     (tmp_path / "partition").mkdir()
     (tmp_path / "partition" / "skill.md").write_text(
         "# Skill: Partition\n\nChecks.", encoding="utf-8"
     )
     text = skills.all_playbooks(tmp_path)
-    assert text.index("# Playbook: Verify") < text.index("# Skill: Partition")
+    assert text.index("# Skill: Encumbrances") < text.index("# Skill: Partition")
 
 
 def test_lead_has_no_skill_loading_or_task_tools():

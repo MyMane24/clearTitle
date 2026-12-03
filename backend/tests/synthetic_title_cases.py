@@ -188,6 +188,20 @@ SCENARIOS = {
         "Occupancy certificate covering Phase B",
         "tax_and_approvals",
     ),
+    "grant-permission-wrong-hissa": Scenario(
+        "GRANT_ORDER",
+        "The grant covers Sy. 901/4 Hissa 2, including Site 14. Permission covers Hissa 3 only.",
+        "The supplied permission does not cover the granted parcel in Hissa 2.",
+        "Permission covering the transfer of the granted parcel in Hissa 2",
+        request_terms=("permission", "hissa 2"),
+    ),
+    "access-over-adjacent-site": Scenario(
+        "SUPPORTING_RECORD",
+        "The plan shows an access route over Site 15 for Site 16. The proposed sale is of Site 14.",
+        "The marked access route serves Site 16 and does not establish access for Site 14.",
+        "Registered instrument or operative order establishing access for Site 14",
+        request_terms=("access", "site 14"),
+    ),
     "complete-sale": Scenario(opinion="CLEAR", current_records=True),
     "documented-succession": Scenario(
         "MUTATION",

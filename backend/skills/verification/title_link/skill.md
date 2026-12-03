@@ -1,32 +1,20 @@
-# Skill: Verify one transfer
+# Skill: Evidence for a transfer
 
-Load for every transfer: what to confirm for a sale, gift or other transfer instrument.
+Use the transfer's operative instrument. An agreement to sell, authority to sign,
+allotment notice or development agreement establishes only the interest or
+authority it actually records. Use the succession skill for inheritance.
 
-> Draft. To be confirmed and extended by the product owner's lawyer instructions.
-
-## What to confirm
-Confirm each point from the documents. A point that fails or is doubtful is a concern in the transfer's record; a document still needed to confirm it is a missing document.
-- **Vendor's title:** the transferors acquired this property in the previous transfer (or a recital explains how), and held the whole interest they convey. Decide who is who from all the documents together; a name garbled or spelt differently by OCR is not by itself a different person.
-- **Parties and capacity:** every co-owner joins; anyone signing for another holds a valid authority (see `gpa_and_capacity`); a minor's share needs court permission (see `minor_property`).
-- **Schedule and extent:** survey or site number, extent and boundaries match the previous transfer and the revenue records; any difference is explained. Check that the transferor conveys no more than the interest they received.
-- **Execution and registration:** executed and registered at the proper sub-registrar, with registration number and date.
-- **Stamp duty:** paid and endorsed.
-- **Consideration:** stated and its payment recited.
-- **Mutation:** the revenue records were updated after the transfer (see `revenue_records`).
-
-## Evidence
-For an instrument-based transfer, verify the conveyance from its own instrument. Use supporting documents for capacity, parcel identity and other facts they establish. An EC or later recital can point to the instrument. Use an EC as evidence in the current encumbrances check. For succession by law, use the evidence in the succession playbook.
-
-## Red flags
-Missing co-owner; extent larger than the vendor held; unregistered or unstamped instrument; power of attorney sale without the power of attorney; vendor not the previous acquirer.
-
-## Missing documents (list each one that is not uploaded)
-The instrument itself when absent; the power of attorney, court permission or death certificate when the transfer depends on one.
-
-## Conflicting conveyances
-Compare dates, grantors, registration references, schedule and share for apparent double sales. Cite both instruments and describe any overlap. Look for a partition, release or subdivision record that explains it. If unresolved, name the certified instrument or survey record needed.
-
-At the verification root, assess the root instrument itself. If it provides no
-earlier recital, state where the evidence starts as a search limitation. Record
-a concern when the evidence shows a defect in the root instrument or conflicts
-with the ownership it asserts.
+- **Interest conveyed.** Compare the deed's parties, shares, survey or site,
+  extent and boundaries to the established source of title. Check that each
+  necessary holder signed, was represented with authority, or had already
+  conveyed their share. Apply the capacity or minors skill where relevant.
+- **Instrument.** Check signatures, execution and effective dates, stamp duty,
+  endorsements and required registration. Identify the instrument by number,
+  year and office. For a sale, check stated consideration, payment and any
+  outstanding condition. For other transfers, check their operative terms.
+- **Missing proof.** Use the prior-title recital or registry entry to name the
+  exact instrument. For missing pages, request its certified copy or schedule.
+  If the reference is unknown, name the prior owner and parcel and direct the
+  buyer to the seller's title papers or Sub-Registrar.
+- **Root.** Assess the root instrument and any evidenced defect. If it gives no
+  earlier recital, state where the evidence starts as a search limitation.

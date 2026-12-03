@@ -5,6 +5,9 @@ import { PricingPage } from './pages/PricingPage';
 import { HowItWorksPage } from './pages/HowItWorksPage';
 import { OcrViewerPage } from './pages/OcrViewerPage';
 import { ObservabilityPage } from './pages/ObservabilityPage';
+import { AgentInstructionsPage } from './pages/AgentInstructionsPage';
+import { ArchitecturePage } from './pages/ArchitecturePage';
+import { ProviderKeysPage } from './pages/ProviderKeysPage';
 import { VerificationDashboard } from './dashboard/VerificationDashboard';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
@@ -23,6 +26,9 @@ export default function App() {
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/app" element={<VerificationDashboard />} />
         <Route path="/admin/observability" element={<ObservabilityPage />} />
+        <Route path="/admin/instructions" element={<AgentInstructionsPage />} />
+        <Route path="/admin/architecture" element={<ArchitecturePage />} />
+        <Route path="/admin/provider-keys" element={<ProviderKeysPage />} />
         <Route path="/admin/ocr" element={<OcrViewerPage />} />
         <Route path="/admin/ocr/:caseId" element={<OcrViewerPage />} />
         <Route path="/ocr" element={<LegacyOcrRedirect />} />

@@ -2,15 +2,17 @@
 
 Load when a party signs through a power of attorney, or as a director, partner, trustee or other representative.
 
-> Draft. To be confirmed and extended by the product owner's lawyer instructions.
-
 ## Checks
-- The power of attorney exists, is registered where required, authorises this sale of this property, and was in force on the date of execution.
 - For a company, firm or trust: the resolution or constitution authorising the signatory.
 - The principal, not the attorney, held title.
-
-## Red flags
-Sale by an attorney without the power of attorney; a power of attorney sale treated as a transfer of title; a principal who died before the sale.
+- Separate an attorney's power to execute a later conveyance from the conveyance
+  itself. Compare the principal's title, permitted acts, registration where required, exact parcel, dates and
+  endorsements against the executed deed. Investigate death, revocation,
+  expiry and any evidenced exception before treating authority as continuing
+  or expired.
+- For an institutional transfer, check the chain into the entity, signatory's
+  authority, and any scheme-specific consent or restrictions. A company or
+  society record identifying an officer alone does not authorise this sale.
 
 ## Missing documents (list each one that is not uploaded)
 The power of attorney, board resolution, partnership or trust deed.

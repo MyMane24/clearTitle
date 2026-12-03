@@ -1,23 +1,11 @@
 # Skill: Build the title chain
 
-Follow this skill every time a title chain is built or rebuilt.
-
-## Goal
-
-Show how the target property reached its current owner. Fix the property from
-its latest sale, then trace its ownership backward, one transfer at a time, for
-about thirty years. The result is a map for the verification stage, which later
-checks each transfer against its own deed. Nothing here is verified yet, and it
-is not a legal opinion.
-
 ## What you have
 
-**History documents.** Read every one to the end.
+**History documents**
 
-- **Encumbrance certificate (EC)**: every registered transaction for the
-  searched property and period, with date, registration number, parties and
-  schedule. It is the backbone. It covers only its search period, and it does
-  not show inheritance or other unregistered changes.
+- **Encumbrance certificate (EC)**: registry entries reported for the searched
+  property and period. Unregistered changes may be absent.
 - **Mutation record, RTC (pahani)**: who was recorded as holder, when, and why
   the holder changed (sale, inheritance, partition, gift, grant). When
   uploaded, they supply the transfers the EC cannot show.
@@ -39,12 +27,15 @@ an ownership transfer: find the recital describing how the property passed.
 
 ### 1. Read every history document to the end
 
-Do this first. A chain built from a partly read record misses transfers.
+Use read_document for all history documents first. For each history document
+and any deed you open, keep reading the same document ID until has_more is
+false. Use only fully read documents as sources.
 
 ### 2. Fix the target property from the latest sale
 
-Find the latest sale recorded in the EC. Its purchasers are the current
-owners, and its schedule is the target property.
+Find the latest sale recorded in the EC. Its schedule identifies the target
+property and its purchasers are the latest reported acquirers unless later
+ownership evidence shows a change.
 
 - Record the property's identifiers in the record's own words: survey, plot,
   site, flat, PID, khata or CTS number, extent, village, hobli, taluk and
@@ -55,7 +46,9 @@ owners, and its schedule is the target property.
 
 Stay on this property from here on. An entry belongs to the chain only when its
 schedule is this property, or a larger property that the records show this one
-was carved from. A record about a property you cannot connect to the target is
+was carved from. Compare village, survey and hissa, site or unit, boundaries
+and extent where stated. Describe competing claims in the affected link's
+summary without making them consecutive transfers unless the records link them. A record about a property you cannot connect to the target is
 never a link: mention it in the summary points of the link it might explain,
 and leave it out of the chain.
 
@@ -100,27 +93,15 @@ or leave a gap between two links, follow the deeds:
 4. Repeat until the chain covers thirty years before the latest sale, or no
    deed is left to follow.
 
-Before declaring an internal gap, read the later transfer's own uploaded deed
-to the end, including its recitals and schedules. Follow every acquisition
-step it reports and read the uploaded earlier deeds it points to. Review the
-remaining deed summaries for other records that could explain the same gap;
-read those deeds fully too. Summaries are a guide to opening documents, not
-a substitute for their recitals. An absent earlier instrument does not prevent
-a recital-supported link: cite the later deed and mark it `recital_reported`.
+Before marking an internal gap, also check the remaining deed summaries for
+other records that could explain it. Read those deeds fully before using them.
 
-When a party on either side of the gap is a firm, company, association or
-trust, read its constitution document from the deed list and identify its
-partners, directors or trustees. If they are the same people who acquired the
-property in the earlier link, the entity name is only those owners' collective
-trading name: no transfer to the entity occurred, so the link continues, and
-summary_points explains the entity's composition. A switch between individual
-names and a firm name is not by itself an ownership gap. Keep the gap when the
-entity's members are different owners or the constitution does not identify
-them.
-
-When no uploaded relevant deed remains to follow, record the unresolved gap
-in the link's summary points. Do not request uploads in this phase.
-Never invent an owner, a transfer or a date to reach thirty years.
+When a party switches between individual and entity names, read any
+available constitution document from the deed list. Check who holds the
+property and in what capacity. Continue the link only if the records connect
+the same ownership interest or establish the intervening transfer. An overlap
+in partners, directors or trustees alone does not establish that the entity
+and individuals hold the same title.
 
 ### 5. Reconcile OCR and document conflicts before deciding continuity
 
@@ -157,10 +138,8 @@ note. Conversely, a clear purchase by Arun followed by a sale by different peopl
 who merely cite Arun's purchase does not establish inheritance or a transfer
 to those people; that acquisition remains unexplained.
 
-A clear EC transfer is enough for a `register_reported` link. Do not require
-its own deed merely to confirm its parties or details; the verification stage
-handles instrument requirements. Open that deed only when its recitals can
-explain an acquisition or its text can settle an actual ambiguity.
+A clear EC entry supports a `register_reported` link without opening its deed
+merely to confirm the entry.
 
 ### 6. Keep non-transfers out of the chain
 
@@ -173,33 +152,22 @@ explain an acquisition or its text can settle an actual ambiguity.
   later sells a site carved from it, record the conversion on that owner's
   acquisition link and the sale as the next transfer. A release deed that
   conveys an ownership share is a transfer.
-- Leave out entries for other properties. One registration number is one link:
-  merge duplicate entries and duplicate copies of a record.
+- Merge duplicate reports of the same instrument and transfer. Match the
+  registration reference, year, parties and parcel before treating entries
+  as duplicates.
 
 ### 7. Check the chain
 
-- **Recital completeness.** Reconcile the acquisition recitals of every deed
-  you read against the links. An earlier purchase or an effective bequest
-  described in a recital must be its own `recital_reported` link even when
-  its original instrument is absent. Do not bury it in a later sale's notes
-  or say it is unsupported merely because its own deed was not uploaded.
-  A will's execution date is not the date ownership passed on death; leave
-  the transfer date null when the recital does not state it.
+- **Recital completeness.** Before returning the chain, check that every
+  reported acquisition appears as a link. For a bequest, leave the transfer
+  date null when only the will's execution date is stated.
 - **Parcel-specific partition.** Record the allottee of the portion leading
   to the target property as its acquirer, not every participant receiving
   other portions. Explain the other allotments in summary points if useful.
-- **Owner mismatch.** Compare each link's transferors with the preceding
-  acquirers after the OCR reconciliation in step 5. Distinguish two readings
-  of the same purchaser from genuinely different owners. For genuinely different
-  owners, find the intervening transfer; a reference to the earlier registration
-  number alone does not explain their acquisition. Preserve a gap only after
-  checking the available internal passages and later recitals.
-- **Continuity.** The transferor of each link must be the acquirer of the link
-  before it. Where that holds, mark the link as continuing the previous one.
-  Where it fails, do not add a connecting transfer: mark the link as not
-  continuing and state the gap in its summary points.
-- **Every link is a real transfer** of the target property and names who
-  acquired it.
+- **Continuity.** Compare the transferors' interests with the preceding
+  acquirers after step 5. If they differ, look for the intervening transfer.
+  A reference to an earlier registration alone does not establish that link.
+  Mark a remaining break in the link and explain it in its summary points.
 - **Support.** Mark each link by how it is known:
   - `corroborated`: two or more documents agree on it (EC and mutation, or EC
     and the deed).
@@ -220,22 +188,16 @@ Build the strongest supported chain from the uploaded records. Thirty years
 is a tracing target, not an upload requirement or a reason to reject a shorter
 chain. After exhausting relevant uploaded deeds, state any unresolved change
 of ownership or limited historical coverage in the affected link's summary
-points. Leave `missing_documents` empty. Document requests belong to the later
-verification stage, not this reconstruction.
+points.
 
 ### 9. Write the result from earliest to latest
 
 You traced backward; the result runs forward, in date order. The first link is
-the earliest transfer you reached. End with the latest sale used to identify
-the property, or the latest supported ownership transfer when you used a
-fallback record in step 2.
+the earliest transfer you reached. End with the latest supported ownership
+transfer for the identified property.
 
 ## Safeguard
 
 Never state or imply that the chain is complete, or that title is clear,
 because the records show no contrary entry. Absence of an entry is not
 evidence of a clean chain.
-
-## Parcel and share continuity
-
-Follow each co-owner's share back to its acquisition. Match village, parent survey and hissa, site or unit, boundaries and extent wherever stated. Use a schedule or survey sketch linking a subdivision to its parent. Describe competing conveyances of the same interest in the affected link's summary. Keep them out of consecutive links unless a record connects them. State the earliest supported acquisition and gaps in historical coverage.

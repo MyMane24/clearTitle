@@ -1,0 +1,26 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console · signature: write-only provider rows */
+/* Hallmark · critique: keep the provider, credential state and replacement field together. */
+
+.provider-key-main { padding-block: 36px 64px; }
+.provider-key-main h1 { margin: 0; font-size: 2.25rem; overflow-wrap: break-word; text-wrap: balance; }
+.provider-key-main p { margin: 4px 0 16px; color: var(--obs-muted); }
+.provider-key-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; align-items: start; padding-block: 24px; border-bottom: 1px solid var(--obs-rule); }
+.provider-key-row:first-of-type { border-top: 1px solid var(--obs-rule); }
+.provider-key-row h2 { margin: 0; font-size: 1.25rem; text-wrap: balance; }
+.provider-key-row .provider-key-source { color: var(--obs-signal); margin: 0; }
+.provider-key-row label { display: block; margin-bottom: 8px; }
+.provider-key-row select { margin-bottom: 12px; color: var(--obs-ink); background: var(--obs-deep); border: 1px solid var(--obs-control); border-radius: 6px; padding: 8px 12px; font: inherit; max-width: 100%; }
+.provider-key-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.provider-key-controls input, .provider-model-picker input { min-width: 0; color: var(--obs-ink); background: var(--obs-deep); border: 1px solid var(--obs-control); border-radius: 6px; padding: 8px 12px; font: inherit; }
+.provider-key-controls input { flex: 1 1 12rem; }
+.provider-model-picker { position: relative; margin-bottom: 12px; }
+.provider-model-picker input { display: block; width: 100%; }
+.provider-model-picker ul { position: absolute; inset-inline: 0; top: 100%; z-index: 2; max-height: 16rem; overflow: auto; list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--obs-control); border-radius: 6px; background: var(--obs-panel); }
+.provider-model-picker li { overflow-wrap: anywhere; padding: 8px 12px; }
+.provider-model-picker [role="option"] { cursor: pointer; }
+.provider-model-picker [role="option"]:hover, .provider-model-picker [aria-selected="true"] { color: var(--obs-accent); background: var(--obs-deep); }
+.provider-keys :is(a, button, input, select):focus-visible { outline: 2px solid var(--obs-accent); outline-offset: 2px; }
+.provider-key-controls button:active { text-decoration: underline; }
+@media (max-width: 650px) {
+  .provider-key-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}

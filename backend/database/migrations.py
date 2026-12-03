@@ -24,6 +24,20 @@ from backend.logger import get_logger
 logger = get_logger(__name__)
 
 CREATE_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS agent_model_settings (
+    id TINYINT NOT NULL,
+    provider VARCHAR(16) NOT NULL,
+    model VARCHAR(200) NOT NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS provider_credentials (
+    provider VARCHAR(16) NOT NULL,
+    ciphertext VARBINARY(4096) NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (provider)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(32) NOT NULL,
     email VARCHAR(255) NOT NULL,

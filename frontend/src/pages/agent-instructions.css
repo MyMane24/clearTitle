@@ -1,0 +1,34 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console · signature: instruction index beside a reading pane */
+/* Hallmark · critique: preserve the original instruction formatting in a bounded, wrapping reading pane. */
+
+.instruction-main { padding-block: 36px 64px; }
+.instruction-main > h1 { margin: 0; font-size: 2.25rem; overflow-wrap: break-word; text-wrap: balance; }
+.instruction-main a:focus-visible { outline: 2px solid var(--obs-accent); outline-offset: 2px; }
+.instruction-main > p { margin: 4px 0 24px; color: var(--obs-muted); }
+.instruction-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 28px; }
+.instruction-index { border-top: 1px solid var(--obs-rule); align-self: start; }
+.instruction-index section + section { margin-top: 20px; }
+.instruction-index h2 { margin: 12px 0 8px; font-size: .875rem; color: var(--obs-muted); }
+.instruction-index ul { list-style: none; margin: 0; padding: 0; }
+.instruction-index li a { display: block; padding: 4px 12px; color: var(--obs-ink); text-decoration: none; border-inline-start: 2px solid transparent; }
+.instruction-index li a:hover { background: var(--obs-panel); }
+.instruction-index li a:active { text-decoration: underline; }
+.instruction-index li a[aria-current] { border-color: var(--obs-accent); color: var(--obs-accent); background: var(--obs-panel); }
+.instruction-reader { min-width: 0; background: var(--obs-deep); border: 1px solid var(--obs-rule); }
+.instruction-reader h2 { margin: 0; padding: 16px 24px; border-bottom: 1px solid var(--obs-rule); font-size: 1.2rem; overflow-wrap: break-word; }
+.instruction-reader pre { padding: 0 24px; margin: 20px 0; max-width: 85ch; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.7; }
+.instruction-snapshot { padding: 0 24px 24px; }
+.instruction-snapshot p { color: var(--obs-muted); margin: 4px 0 12px; }
+.instruction-snapshot > p { margin-block: 16px 24px; }
+.instruction-snapshot section { border-top: 1px solid var(--obs-rule); padding-block: 12px; }
+.instruction-snapshot h3 { margin: 0; font-size: 1rem; }
+.instruction-snapshot pre { margin: 0; padding: 8px 12px; max-width: none; background: var(--obs-panel); }
+.instruction-snapshot details { border-top: 1px solid var(--obs-rule); padding-top: 12px; }
+.instruction-snapshot summary { cursor: pointer; color: var(--obs-signal); width: fit-content; margin-bottom: 8px; }
+.instruction-snapshot summary:focus-visible { outline: 2px solid var(--obs-accent); outline-offset: 2px; }
+
+@media (max-width: 660px) {
+  .instruction-layout { grid-template-columns: minmax(0, 1fr); }
+  .instruction-index { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .instruction-index section + section { margin-top: 0; }
+}

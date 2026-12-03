@@ -18,6 +18,7 @@ from backend.config import (
     OPENAI_API_VERSION,
 )
 from backend.observability import capture_payload, observe
+from backend.services.provider_keys import get_provider_key
 from backend.services.schemas import DOCUMENT_TYPES
 
 
@@ -35,12 +36,13 @@ class UnsupportedDocumentError(RuntimeError):
 
 
 def _client():
-    if not OPENAI_API_KEY:
+    key = get_provider_key("openai", OPENAI_API_KEY)
+    if not key:
         raise DocumentProcessingError("OPENAI_API_KEY is not configured for document processing")
     from openai import OpenAI
 
     return OpenAI(
-        api_key=OPENAI_API_KEY,
+        api_key=key,
         base_url=OPENAI_API_BASE or None,
         default_query={"api-version": OPENAI_API_VERSION} if OPENAI_API_BASE else None,
     )

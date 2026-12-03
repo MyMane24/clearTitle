@@ -26,12 +26,12 @@ class CostLimitError(RuntimeError):
 
 
 @cache
-def _rates(model_name: str) -> tuple[float, float, float] | None:
+def _rates(model_name: str, provider_name: str) -> tuple[float, float, float] | None:
     """USD per token for (input, cached input, output), or None if unknown."""
     try:
         from genai_prices import Usage, calc_price
 
-        provider = _PROVIDERS.get((CLEARTITLE_AGENT_PROVIDER or "openai").lower(), "openai")
+        provider = _PROVIDERS.get(provider_name.lower(), "openai")
         model = model_name.strip().lower().replace(" ", "-")
 
         def price(**usage: int) -> float:
@@ -48,9 +48,11 @@ def _rates(model_name: str) -> tuple[float, float, float] | None:
         return None
 
 
-def estimate_cost(usage: RunUsage, model_name: str) -> float | None:
+def estimate_cost(
+    usage: RunUsage, model_name: str, provider: str = CLEARTITLE_AGENT_PROVIDER
+) -> float | None:
     """Estimated USD cost of ``usage`` on ``model_name``, or None if prices are unknown."""
-    rates = _rates(model_name)
+    rates = _rates(model_name, provider)
     if rates is None:
         return None
     full, cached, output = rates

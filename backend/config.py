@@ -48,6 +48,7 @@ MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", os.getenv("MYSQL_DATABASE_V2", "pro
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+PROVIDER_KEYS_ENCRYPTION_KEY = os.getenv("PROVIDER_KEYS_ENCRYPTION_KEY", "")
 
 # -- Optional Gemini verification-agent rate limits ------------------------------
 GEMINI_RPM = int(os.getenv("GEMINI_RPM", "30"))
