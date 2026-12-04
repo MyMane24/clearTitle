@@ -32,23 +32,25 @@ AUTHORITIES = {item.id: item for item in _REFERENCES if item.effective_from is n
 
 def lookup(topic: str, event_date: date, jurisdiction: str) -> dict:
     """Return reviewed references for the event or an explicit coverage gap."""
+    scoped = [
+        item for item in _REFERENCES if item.topic == topic and item.jurisdiction == jurisdiction
+    ]
     matches = [
         item.model_dump(mode="json")
-        for item in _REFERENCES
-        if item.topic == topic
-        and item.jurisdiction == jurisdiction
-        and item.effective_from is not None
+        for item in scoped
+        if item.effective_from is not None
         and item.effective_from <= event_date <= item.reviewed_through
     ]
+    leads = [
+        {"title": item.title, "url": item.url, "note": item.note}
+        for item in scoped
+        if item.effective_from is None or not matches
+    ]
     if matches:
-        return {"status": "references_found", "references": matches}
+        return {"status": "references_found", "references": matches, "research_leads": leads}
     return {
         "status": "unresolved",
         "reason": "No reviewed reference covers this topic, event date and jurisdiction.",
-        "research_leads": [
-            {"title": item.title, "url": item.url, "note": item.note}
-            for item in _REFERENCES
-            if item.topic == topic and item.jurisdiction == jurisdiction
-        ],
+        "research_leads": leads,
         "available_topics": sorted({item.topic for item in _REFERENCES}),
     }

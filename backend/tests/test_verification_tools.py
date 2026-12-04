@@ -102,9 +102,34 @@ def test_authority_lookup_respects_date_jurisdiction_and_unresolved_sources():
     assert tools.lookup_authority("rera", date(2016, 1, 1))["status"] == "unresolved"
     assert tools.lookup_authority("rera", today, "Kerala")["status"] == "unresolved"
     assert tools.lookup_authority("rera", date(2027, 1, 1))["status"] == "unresolved"
-    assert tools.lookup_authority("rera", today)["references"][0]["id"] == "rera-phase-v1"
-    gap = tools.lookup_authority("ptcl", today)
+    assert "rera-phase-v1" in {
+        item["id"] for item in tools.lookup_authority("rera", today)["references"]
+    }
+    gap = tools.lookup_authority("conversion", today)
     assert gap["status"] == "unresolved" and gap["research_leads"]
+
+
+def test_verified_amendments_are_date_bound_and_keep_open_court_research_visible():
+    assert tools.lookup_authority("ptcl", date(2023, 7, 26))["status"] == "unresolved"
+    ptcl = tools.lookup_authority("ptcl", date(2026, 12, 4))
+    assert ptcl["references"][0]["id"] == "ptcl-amendment-2023-v1"
+    assert [lead["title"] for lead in ptcl["research_leads"]] == [
+        "State of Karnataka v. Nekkanti Rama Lakshmi, review diary 41059/2025"
+    ]
+    assert tools.lookup_authority("land_reforms", date(2020, 7, 12))["status"] == "unresolved"
+    reforms = tools.lookup_authority("land_reforms", date(2020, 7, 13))
+    assert reforms["references"][0]["id"] == "land-reforms-savings-2020-v1"
+    succession_before = tools.lookup_authority("succession", date(2025, 12, 19))
+    assert "succession-213-omission-2025-v1" not in {
+        item["id"] for item in succession_before["references"]
+    }
+    succession_after = tools.lookup_authority("succession", date(2025, 12, 20))
+    assert "succession-213-omission-2025-v1" in {
+        item["id"] for item in succession_after["references"]
+    }
+    assert tools.lookup_authority("planning", date(2025, 5, 18))["status"] == "unresolved"
+    planning = tools.lookup_authority("planning", date(2025, 5, 19))
+    assert planning["references"][0]["id"] == "planning-outside-lpa-2025-v1"
 
 
 def test_recorded_finding_keeps_legal_authority_and_document_citation():
