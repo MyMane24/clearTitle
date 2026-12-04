@@ -1,9 +1,12 @@
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
 
+from backend.integrations.llm import agent_llm
 from backend.services import document_processor
+from backend.services.agent_model_settings import AgentModelSelection
 from backend.services.orchestrator import _resume_stage
 
 
@@ -23,7 +26,8 @@ def _mock_client(monkeypatch, results, captures=None):
             )
 
     client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
-    monkeypatch.setattr(document_processor, "_client", lambda: client)
+    monkeypatch.setattr(agent_llm, "_openai_client", lambda key: nullcontext(client))
+    monkeypatch.setattr(agent_llm, "get_provider_key", lambda provider: "synthetic-test-key")
 
 
 def test_classification_reads_only_a_prefix_and_returns_a_summary_in_one_call(monkeypatch):
@@ -55,8 +59,34 @@ def test_missing_summary_does_not_fail_classification(monkeypatch):
     assert document_processor.classify_document("sale deed OCR")["summary"] is None
 
 
+@pytest.mark.parametrize("provider", ["openai", "gemini", "anthropic"])
+def test_override_routes_classification_and_summary(monkeypatch, provider):
+    selection = AgentModelSelection(provider, "synthetic-model")
+    monkeypatch.setattr(document_processor, "model_override", lambda: selection)
+    monkeypatch.setattr(agent_llm, "model_override", lambda: selection)
+    monkeypatch.setattr(agent_llm, "get_provider_key", lambda provider: "test")
+    calls = []
+
+    def fake_call(key, model, system, prompt, schema, max_tokens):
+        calls.append((model, prompt, schema, max_tokens))
+        return {
+            "document_type": "SALE_DEED",
+            "is_property_related": True,
+            "needs_user_action": False,
+            "summary": "A synthetic sale deed.",
+        }, {"input_tokens": 10, "output_tokens": 3}
+
+    monkeypatch.setitem(agent_llm._CALLS, provider, fake_call)
+    result = document_processor.classify_document("sale deed OCR")
+    assert result["analytics"]["provider"] == provider
+    assert result["analytics"]["model"] == selection.model
+    assert agent_llm.complete_json("summarize the sale")["summary"] == result["summary"]
+    assert len(calls) == 2
+    assert calls[0][3] == 1600
+
+
 def test_karnataka_rdpr_form9_is_rule_classified_as_e_swattu(monkeypatch):
-    monkeypatch.setattr(document_processor, "_client", lambda: pytest.fail("Form 9 rule should bypass model classification"))
+    monkeypatch.setattr(document_processor, "request_json", lambda *args, **kwargs: pytest.fail("Form 9 rule should bypass model classification"))
 
     result = document_processor.classify_document(
         "ಕರ್ನಾಟಕ ಸರ್ಕಾರ ಗ್ರಾಮೀಣ ಅಭಿವೃದ್ಧಿ ಮತ್ತು ಪಂಚಾಯತ್ ರಾಜ್ ಇಲಾಖೆ ನಮೂನೆ - 9 (ನಿಯಮ 28(1)) "
@@ -116,19 +146,22 @@ def test_unrelated_document_requests_user_action(monkeypatch):
 def test_model_call_failure_names_the_provider(monkeypatch):
     class FailingCompletions:
         def create(self, **kwargs):
-            raise RuntimeError("Error code: 401 - Your API key has expired.")
+            error = RuntimeError("Private provider error detail")
+            error.status_code = 401
+            raise error
 
+    monkeypatch.setattr(agent_llm, "get_provider_key", lambda provider: "synthetic-test-key")
     monkeypatch.setattr(
-        document_processor,
-        "_client",
-        lambda: SimpleNamespace(chat=SimpleNamespace(completions=FailingCompletions())),
+        agent_llm,
+        "_openai_client",
+        lambda key: nullcontext(SimpleNamespace(chat=SimpleNamespace(completions=FailingCompletions()))),
     )
-    with pytest.raises(document_processor.DocumentProcessingError, match="OpenAI: Error code: 401"):
+    with pytest.raises(document_processor.DocumentProcessingError, match=r"^OpenAI: Error code: 401$"):
         document_processor.classify_document("sale deed OCR")
 
 
 def test_empty_ocr_fails_without_calling_model(monkeypatch):
-    monkeypatch.setattr(document_processor, "_client", lambda: pytest.fail("model client must not be created"))
+    monkeypatch.setattr(document_processor, "request_json", lambda *args, **kwargs: pytest.fail("model client must not be created"))
     with pytest.raises(document_processor.DocumentProcessingError, match="OCR text is empty"):
         document_processor.classify_document(" \n")
 

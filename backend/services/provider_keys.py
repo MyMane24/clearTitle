@@ -9,10 +9,11 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from backend import config
 from backend.database.repositories import provider_credentials
 
-Provider = Literal["openai", "gemini", "sarvam"]
+Provider = Literal["openai", "gemini", "anthropic", "sarvam"]
 _ENV_KEYS: dict[Provider, str] = {
     "openai": "OPENAI_API_KEY",
     "gemini": "GEMINI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
     "sarvam": "SARVAM_API_KEY",
 }
 MAX_KEY_LENGTH = 2048
@@ -39,7 +40,9 @@ def _context(provider: Provider) -> bytes:
     return f"cleartitle:provider-credentials:v1:{provider}".encode()
 
 
-def get_provider_key(provider: Provider, fallback: str) -> str:
+def get_provider_key(provider: Provider, fallback: str | None = None) -> str:
+    if fallback is None:
+        fallback = getattr(config, _ENV_KEYS[provider])
     cipher = _cipher()
     if cipher is None:
         return fallback

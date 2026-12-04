@@ -125,30 +125,73 @@ def test_developer_model_selection_drives_new_runs(monkeypatch):
     )
     monkeypatch.setattr(settings.repository, "clear", row.clear)
     monkeypatch.setattr(agent_models, "_gemini_model", lambda model: ("gemini", model))
+    monkeypatch.setattr(agent_models, "_anthropic_model", lambda model: ("anthropic", model))
 
     token = auth.create_access_token("developer", "dev@example.test")
     headers = {"Authorization": f"Bearer {token}"}
     path = "/admin/observability/agent-model"
     monkeypatch.setattr(model_catalog, "get_provider_key", lambda provider, fallback: "synthetic")
-    monkeypatch.setattr(model_catalog, "_openai_models", lambda key: {"gpt-test": "gpt-test"})
-    monkeypatch.setattr(model_catalog, "_gemini_models", lambda key: {"gemini-test": "Gemini Test"})
+    monkeypatch.setattr(model_catalog, "_openai_models", lambda key: {
+        "gpt-6-test": "gpt-6-test", "text-embedding-3-small": "Embedding",
+        "tts-1": "TTS", "gpt-4o-mini-tts": "TTS", "gpt-image-1": "Image",
+    })
+    monkeypatch.setattr(model_catalog, "_gemini_models", lambda key: {
+        "gemini-test": "Gemini Test", "gemini-3.8-flash-tts": "TTS",
+        "gemini-embedding-001": "Embedding", "gemini-4-live": "Live",
+    })
+    monkeypatch.setattr(
+        model_catalog, "_anthropic_models", lambda key: {"claude-test": "Claude Test"}
+    )
     assert client.get(f"{path}/catalog/openai").status_code == 401
     assert client.get(f"{path}/catalog/openai", headers=headers).json() == {
-        "models": [{"id": "gpt-test", "label": "gpt-test"}]
+        "models": [{"id": "gpt-6-test", "label": "gpt-6-test"}]
     }
     assert client.get(f"{path}/catalog/gemini", headers=headers).json() == {
         "models": [{"id": "gemini-test", "label": "Gemini Test"}]
     }
+    assert client.get(f"{path}/catalog/anthropic", headers=headers).json() == {
+        "models": [{"id": "claude-test", "label": "Claude Test"}]
+    }
     body = {"provider": "gemini", "model": "synthetic-model"}
     assert client.put(path, json=body).status_code == 401
     assert client.get(path, headers=headers).json()["source"] == "environment"
+
+    monkeypatch.setattr(admin, "get_provider_key", lambda provider: "")
+    assert client.put(path, json=body, headers=headers).status_code == 409
+    monkeypatch.setattr(admin, "get_provider_key", lambda provider: "synthetic")
     assert client.put(path, json=body, headers=headers).status_code == 204
     assert client.get(path, headers=headers).json()["source"] == "dashboard"
     assert agent_models.build_agent_model() == ("gemini", "synthetic-model")
     models = default_models()
     assert models.lead == models.examiner == models.report == ("gemini", "synthetic-model")
+    with settings.pin_model_override():
+        assert client.put(
+            path, json={"provider": "anthropic", "model": "claude-custom"}, headers=headers
+        ).status_code == 204
+        assert agent_models.build_agent_model() == ("gemini", "synthetic-model")
+    assert agent_models.build_agent_model() == ("anthropic", "claude-custom")
+    models = default_models()
+    assert models.lead == models.examiner == models.report == ("anthropic", "claude-custom")
     assert client.delete(path, headers=headers).status_code == 204
     assert client.get(path, headers=headers).json()["source"] == "environment"
+
+
+def test_health_uses_the_selected_classifier_provider(monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main, "provider_key_status", lambda: {
+        "providers": {
+            "openai": "missing", "gemini": "missing", "anthropic": "dashboard",
+            "sarvam": "environment",
+        }
+    })
+    selection = {"provider": "anthropic", "source": "dashboard"}
+    monkeypatch.setattr(main, "agent_model_status", lambda: selection)
+    assert main.health()["classification_provider"] == "anthropic"
+    assert main.health()["classification_provider_key"]
+    selection["source"] = "environment"
+    assert main.health()["classification_provider"] == "openai"
+    assert not main.health()["classification_provider_key"]
 
 
 def test_raw_ocr_requires_developer_access_even_for_the_case_owner(monkeypatch):

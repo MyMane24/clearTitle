@@ -12,12 +12,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.config import (
-    CLEARTITLE_AGENT_PROVIDER,
     CORS_ORIGINS,
-    GEMINI_API_KEY,
     MAX_UPLOAD_SIZE_MB,
-    OPENAI_API_KEY,
-    SARVAM_API_KEY,
 )
 from backend.logger import get_logger
 from backend.routers import auth as auth_router
@@ -25,6 +21,8 @@ from backend.routers import cases as cases_router
 from backend.routers import observability as observability_router
 from backend.routers import results as results_router
 from backend.routers import verification as verification_router
+from backend.services.agent_model_settings import agent_model_status
+from backend.services.provider_keys import provider_key_status
 
 logger = get_logger(__name__)
 
@@ -71,21 +69,25 @@ app.include_router(auth_router.google_router)
 
 
 @app.get("/health")
-async def health():
-    agent_provider = CLEARTITLE_AGENT_PROVIDER.lower()
-    if agent_provider == "gemini":
-        agent_provider_key = bool(GEMINI_API_KEY)
-    elif agent_provider in {"openai", "luna"}:
-        agent_provider_key = bool(OPENAI_API_KEY)
-    else:
-        agent_provider_key = False
+def health():
+    selection = agent_model_status()
+    agent_provider = selection["provider"]
+    classifier = agent_provider if selection["source"] == "dashboard" else "openai"
+    keys = provider_key_status()["providers"]
+
+    def configured(provider: str) -> bool:
+        return keys.get(provider, "missing") != "missing"
+
     return {
         "status": "ok",
-        "sarvam_key": bool(SARVAM_API_KEY),
-        "openai_key": bool(OPENAI_API_KEY),
-        "gemini_key": bool(GEMINI_API_KEY),
+        "sarvam_key": configured("sarvam"),
+        "openai_key": configured("openai"),
+        "gemini_key": configured("gemini"),
+        "anthropic_key": configured("anthropic"),
         "agent_provider": agent_provider,
-        "agent_provider_key": agent_provider_key,
+        "agent_provider_key": configured(agent_provider),
+        "classification_provider": classifier,
+        "classification_provider_key": configured(classifier),
         "max_upload_size_mb": MAX_UPLOAD_SIZE_MB,
     }
 

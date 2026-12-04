@@ -1,10 +1,4 @@
-"""Builds the Pydantic AI model for the configured provider.
-
-Switching the backing model stays a two-env-var change:
-
-    CLEARTITLE_AGENT_PROVIDER=openai|luna|gemini
-    CLEARTITLE_AGENT_MODEL=<model-name>
-"""
+"""Build Pydantic AI models for the selected provider."""
 
 from __future__ import annotations
 
@@ -48,6 +42,8 @@ def build_agent_model(model_name: str | None = None, *, provider: str | None = N
         return _openai_model(name)
     if provider == "gemini":
         return _gemini_model(name)
+    if provider == "anthropic":
+        return _anthropic_model(name)
     raise AgentLLMError(f"unknown agent provider {provider!r}")
 
 
@@ -87,3 +83,13 @@ def _gemini_model(name: str) -> Model:
         provider=GoogleProvider(api_key=key),
         settings=GoogleModelSettings(temperature=0.0, max_tokens=_MAX_OUTPUT_TOKENS),
     )
+
+
+def _anthropic_model(name: str) -> Model:
+    from pydantic_ai.models.anthropic import AnthropicModel
+    from pydantic_ai.providers.anthropic import AnthropicProvider
+
+    key = get_provider_key("anthropic")
+    if not key:
+        raise AgentLLMError("ANTHROPIC_API_KEY not set")
+    return AnthropicModel(name, provider=AnthropicProvider(api_key=key))

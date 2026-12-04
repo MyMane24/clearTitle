@@ -162,6 +162,8 @@ test('a provider key failure is explained in words, not the raw SDK error', () =
     documentErrorMessage('All Sarvam OCR chunks failed. Error code: 401'),
     /Sarvam OCR chunks failed/,
   );
+  assert.match(documentErrorMessage('Anthropic: Error code: 401'), /^Anthropic rejected/);
+  assert.match(documentErrorMessage('Gemini: Error code: 403'), /^Gemini rejected/);
   assert.equal(documentErrorMessage('Disk full'), 'Disk full');
 });
 

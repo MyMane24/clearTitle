@@ -23,6 +23,7 @@ from backend.services.provider_keys import (
     MAX_KEY_LENGTH,
     CredentialError,
     Provider,
+    get_provider_key,
     provider_key_status,
     replace_provider_key,
 )
@@ -56,6 +57,11 @@ def read_model_catalog(provider: AgentProvider, response: Response) -> dict:
 def update_agent_model(selection: AgentModelUpdate) -> Response:
     if not config.PROVIDER_KEYS_ENCRYPTION_KEY:
         raise HTTPException(status_code=503, detail="Dashboard provider settings are disabled")
+    try:
+        if not get_provider_key(selection.provider):
+            raise HTTPException(status_code=409, detail="Set the selected provider's API key first")
+    except CredentialError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     save_agent_model(selection.provider, selection.model.strip())
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 

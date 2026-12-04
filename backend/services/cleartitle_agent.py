@@ -14,6 +14,7 @@ from backend.integrations.llm.agent_llm import complete_json
 from backend.integrations.redis.lock import RedisLock
 from backend.logger import get_logger
 from backend.prompts.loader import load_prompt
+from backend.services.agent_model_settings import pin_model_override
 from backend.services.chain_builder import build_chain, history_documents, title_deeds
 
 logger = get_logger(__name__)
@@ -118,11 +119,13 @@ def _run(case_id: str, *, force: bool = False) -> dict:
                         "for_transaction": "",
                     }],
                 }
-            ensure_summaries(case_id, docs)
-            saved = build_chain(case_id, docs)
+            with pin_model_override():
+                ensure_summaries(case_id, docs)
+                saved = build_chain(case_id, docs)
         elif _has_new_chain_documents(saved, docs):
-            ensure_summaries(case_id, docs)
-            saved = build_chain(case_id, docs)
+            with pin_model_override():
+                ensure_summaries(case_id, docs)
+                saved = build_chain(case_id, docs)
         repo.set_agent_status(case_id=case_id, status=STATUS_DONE)
         links = len(saved.get("title_chain") or [])
         logger.info("title chain ready for %s: %s links", case_id, links)

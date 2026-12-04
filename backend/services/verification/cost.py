@@ -17,7 +17,7 @@ from backend.logger import get_logger
 
 logger = get_logger(__name__)
 
-_PROVIDERS = {"openai": "openai", "luna": "openai", "gemini": "google"}
+_PROVIDERS = {"openai": "openai", "luna": "openai", "gemini": "google", "anthropic": "anthropic"}
 _PROBE = 1000
 
 

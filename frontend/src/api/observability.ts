@@ -1,6 +1,6 @@
 import { getToken } from './backend';
 
-export type Provider = 'openai' | 'gemini' | 'sarvam';
+export type Provider = 'openai' | 'gemini' | 'anthropic' | 'sarvam';
 export type AgentProvider = Exclude<Provider, 'sarvam'>;
 export interface ProviderModel {
   id: string;

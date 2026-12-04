@@ -38,4 +38,4 @@ redis==4.6.0
 openai==3.51.0
 
 # Agent runtime (title-chain builder)
-pydantic-ai-slim[openai,google]==2.68.0
+pydantic-ai-slim[openai,google,anthropic]==2.68.0

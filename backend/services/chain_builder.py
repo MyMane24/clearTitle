@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
-from pydantic_ai.exceptions import AgentRunError
+from pydantic_ai.exceptions import AgentRunError, ModelHTTPError
 
 from backend.config import CLEARTITLE_CHAIN_MODEL_CALL_BUDGET
 from backend.database.repositories import agent_repo as repo
@@ -562,6 +562,8 @@ def build_chain(case_id: str, documents: list[dict]) -> dict:
             model=build_agent_model(),
             usage_limits=UsageLimits(request_limit=CLEARTITLE_CHAIN_MODEL_CALL_BUDGET),
         )
+    except ModelHTTPError as error:
+        raise ChainBuildError(f"{error.model_name}: Error code: {error.status_code}") from None
     except AgentRunError as error:
         raise ChainBuildError(f"the title chain was not built: {error}") from error
     result = run.output.model_dump()

@@ -55,7 +55,9 @@ export function documentErrorMessage(error = ''): string {
     return 'OCR stopped: Sarvam has insufficient credits. Add credits to the Sarvam account, then retry this document.';
   }
   if (text.includes('sarvam')) return error;
-  if (text.includes('error code: 401') || text.includes('api key has expired')) {
+  if (text.includes('error code: 401') || text.includes('error code: 403') || text.includes('api key has expired')) {
+    const provider = ['Anthropic', 'Gemini', 'OpenAI'].find(name => text.startsWith(name.toLowerCase()));
+    if (provider) return `${provider} rejected the API key. Ask a developer to update the provider key, then retry this document.`;
     return text.includes('expired')
       ? 'OpenAI API key has expired. Replace OPENAI_API_KEY, restart the server, then retry this document.'
       : 'OpenAI rejected the API key (401). Check OPENAI_API_KEY, restart the server, then retry this document.';

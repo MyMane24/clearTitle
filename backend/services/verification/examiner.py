@@ -195,7 +195,10 @@ async def examine_document(
         tool_details(tool_outcome="examination_failed")
         failures = deps.examination_failures.get(doc_id, 0) + 1
         deps.examination_failures[doc_id] = failures
-        logger.warning("examination_failed doc_id=%s attempt=%s error=%s", doc_id, failures, error)
+        logger.warning(
+            "examination_failed doc_id=%s attempt=%s error_type=%s",
+            doc_id, failures, type(error).__name__,
+        )
         if failures >= _MAX_FAILURES:
             entry.examination_error = f"examination failed twice ({type(error).__name__})"
             deps.emit(

@@ -10,8 +10,9 @@ import './observability.css';
 import './provider-keys.css';
 
 const providers = [
-  { id: 'openai', title: 'OpenAI', usage: 'Document classification and OpenAI or Luna agent runs.' },
-  { id: 'gemini', title: 'Gemini', usage: 'Agent runs when Gemini is selected.' },
+  { id: 'openai', title: 'OpenAI', usage: 'OpenAI models, including Luna.' },
+  { id: 'gemini', title: 'Gemini', usage: 'Google Gemini models.' },
+  { id: 'anthropic', title: 'Anthropic Claude', usage: 'Claude models.' },
   { id: 'sarvam', title: 'Sarvam', usage: 'Document OCR.' },
 ] as const;
 
@@ -34,9 +35,27 @@ const modelOptions: Record<AgentProvider, readonly (readonly [string, string])[]
     ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite'],
     ['gemini-3.1-pro-preview', 'Gemini 3.1 Pro (preview)'],
   ],
+  anthropic: [
+    ['claude-fable-5-2', 'Claude Fable 5.2'],
+    ['claude-opus-5-5', 'Claude Opus 5.5'],
+    ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+    ['claude-haiku-5-5', 'Claude Haiku 5.5'],
+    ['claude-fable-5-1', 'Claude Fable 5.1'],
+    ['claude-fable-5', 'Claude Fable 5'],
+    ['claude-opus-5', 'Claude Opus 5'],
+    ['claude-sonnet-5', 'Claude Sonnet 5'],
+    ['claude-opus-4-8', 'Claude Opus 4.8'],
+    ['claude-opus-4-7', 'Claude Opus 4.7'],
+    ['claude-sonnet-4-6', 'Claude Sonnet 4.6'],
+    ['claude-opus-4-6', 'Claude Opus 4.6'],
+    ['claude-haiku-4-5-20251001', 'Claude Haiku 4.5'],
+  ],
 };
 
-function AgentModelForm({ keyRevision }: { keyRevision: number }) {
+function AgentModelForm({ keyRevision, credentials }: {
+  keyRevision: number;
+  credentials: ProviderKeyStatus['providers'];
+}) {
   const [current, setCurrent] = useState<AgentModelStatus>();
   const [provider, setProvider] = useState<AgentProvider>('openai');
   const [choice, setChoice] = useState('');
@@ -48,6 +67,7 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
   const [catalog, setCatalog] = useState<{ provider: AgentProvider; models: ProviderModel[] }>();
   const model = input === choice ? choice : '';
   const liveModels = catalog?.provider === provider ? catalog.models : undefined;
+  const needsKey = credentials[provider] === 'missing';
   const options = new Map<string, string>(
     liveModels?.length ? liveModels.map(({ id, label }) => [id, label]) : modelOptions[provider],
   );
@@ -104,7 +124,7 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
 
   const updatesEnabled = current?.updates_enabled;
   useEffect(() => {
-    if (!updatesEnabled) return;
+    if (!updatesEnabled || needsKey) return;
     const controller = new AbortController();
     loadModelCatalog(provider, controller.signal).then(models => {
       if (!controller.signal.aborted) setCatalog({ provider, models });
@@ -112,7 +132,7 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
       if (!controller.signal.aborted) setCatalog({ provider, models: [] });
     });
     return () => controller.abort();
-  }, [provider, updatesEnabled, keyRevision]);
+  }, [provider, updatesEnabled, keyRevision, needsKey]);
 
   async function save(reset = false) {
     setPending(true);
@@ -122,9 +142,10 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
       show(await loadAgentModel());
       setMessage(reset ? 'Environment model settings restored.' : 'Model saved for new agent runs.');
     } catch (failure) {
-      setMessage(failure instanceof ObservationError && failure.status === 422
-        ? 'Enter a valid model ID.'
-        : 'Could not update the agent model.');
+      const status = failure instanceof ObservationError ? failure.status : undefined;
+      setMessage(status === 422 ? 'Enter a valid model ID.'
+        : status === 409 ? 'Save an API key for this provider first.'
+          : 'Could not update the agent model.');
     } finally {
       setPending(false);
     }
@@ -134,7 +155,7 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
     <section className="provider-key-row" aria-labelledby="agent-model-title">
       <div>
         <h2 id="agent-model-title">Agent model</h2>
-        <p>Choose the provider and model for new title-chain and verification runs.</p>
+        <p>Choose the provider and model for new classification, title-chain and verification jobs.</p>
         {current && <p className="provider-key-source">
           Current model: {current.model} ({sourceLabels[current.source]})
         </p>}
@@ -151,6 +172,7 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
             }}>
             <option value="openai">OpenAI (includes Luna)</option>
             <option value="gemini">Gemini</option>
+            <option value="anthropic">Anthropic Claude</option>
           </select>
           <label htmlFor="agent-model">Model</label>
           <div className="provider-model-picker">
@@ -174,7 +196,9 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
               {!matches.length && <li role="presentation">No matching models.</li>}
             </ul>}
           </div>
-          <p role="status">{open && query
+          <p role="status">{needsKey
+            ? <>Showing starter models. <a href={'#' + provider + '-key'}>Add this provider’s API key</a> to load its catalog and save a model.</>
+            : open && query
             ? matches.length + (matches.length === 1 ? ' option' : ' options')
             : liveModels === undefined
               ? 'Loading the provider catalog…'
@@ -182,7 +206,7 @@ function AgentModelForm({ keyRevision }: { keyRevision: number }) {
                 ? 'ClearTitle agents require tool calling and structured outputs.'
                 : 'Provider catalog unavailable. Check the provider key or enter a custom model ID.'}</p>
           <div className="provider-key-controls">
-            <button className="obs-button" disabled={pending || !model.trim()}>Save model</button>
+            <button className="obs-button" disabled={pending || needsKey || !model.trim()}>Save model</button>
             {current.source === 'dashboard' && <button type="button" className="obs-button"
               disabled={pending} onClick={() => void save(true)}>Use environment defaults</button>}
           </div>
@@ -279,7 +303,7 @@ export function ProviderKeysPage() {
         {error !== undefined && error !== 401 && error !== 403 && <p role="alert">Provider settings are unavailable.</p>}
         {!status && error === undefined && <p role="status">Loading provider settings…</p>}
         {status && !status.updates_enabled && <p role="status">Set PROVIDER_KEYS_ENCRYPTION_KEY for the API and worker to enable key updates.</p>}
-        {status && <AgentModelForm keyRevision={keyRevision} />}
+        {status && <AgentModelForm keyRevision={keyRevision} credentials={status.providers} />}
         {status?.updates_enabled && providers.map(provider =>
           <KeyForm key={provider.id} provider={provider} source={status.providers[provider.id]} onSaved={markSaved} />)}
       </main>

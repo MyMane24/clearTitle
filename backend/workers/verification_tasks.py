@@ -39,7 +39,7 @@ def run_verification_task(case_id: str, kind: str = "full", fresh: bool = False)
         with observe("verification.run", case_id=case_id, kind=kind, fresh=fresh) as event:
             outcome = asyncio.run(
                 runner.run(
-                    case_id, store=DbStore(), models=runner.default_models(), kind=kind, fresh=fresh
+                    case_id, store=DbStore(), kind=kind, fresh=fresh
                 )
             )
             event.update(outcome=outcome.get("status"), verification_run_id=outcome.get("run_id"))

@@ -1,182 +1,160 @@
-"""Provider-agnostic LLM access for single-shot JSON calls.
-
-Used for document summaries and other one-call structured replies.
-
-The workflow never imports a vendor SDK. Switching the backing model
-(Gemini in development → GPT-6 Luna in production) is a two-env-var change:
-
-    CLEARTITLE_AGENT_PROVIDER=gemini|openai|luna
-    CLEARTITLE_AGENT_MODEL=<model-name>
-"""
-
-from __future__ import annotations
+"""Provider adapters for one-shot JSON tasks."""
 
 import json
-import random
 import re
 import time
-from collections.abc import Callable
 
-from backend.config import (
-    CLEARTITLE_AGENT_MAX_ATTEMPTS,
-    CLEARTITLE_AGENT_MODEL,
-    CLEARTITLE_AGENT_PROVIDER,
-    GEMINI_API_KEY,
-    OPENAI_API_BASE,
-    OPENAI_API_KEY,
-    OPENAI_API_VERSION,
-)
-from backend.logger import get_logger
+from backend import config
 from backend.observability import capture_payload, observe
-from backend.services.agent_model_settings import model_override
+from backend.services.agent_model_settings import AgentModelSelection, model_override
 from backend.services.provider_keys import get_provider_key
-
-logger = get_logger(__name__)
-
-_MAX_ATTEMPTS = CLEARTITLE_AGENT_MAX_ATTEMPTS
 
 
 class AgentLLMError(RuntimeError):
-    """Raised when the configured provider cannot return a usable response."""
+    """A provider could not return a usable response."""
 
 
-def _extract_json(raw: str) -> dict:
-    try:
-        data = json.loads(raw, strict=False)
-    except json.JSONDecodeError:
-        m = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", raw or "")
-        if not m:
-            raise RuntimeError("agent LLM returned unparseable JSON")
-        data = json.loads(m.group(1), strict=False)
-    if isinstance(data, dict):
-        return data
-    if isinstance(data, list):
-        return {"items": data}
-    raise RuntimeError("agent LLM returned non-object JSON")
+def _openai_client(key):
+    from openai import OpenAI
+
+    return OpenAI(
+        api_key=key,
+        base_url=config.OPENAI_API_BASE or None,
+        default_query={"api-version": config.OPENAI_API_VERSION} if config.OPENAI_API_BASE else None,
+    )
 
 
-def _gemini_complete_json(
-    prompt: str, *, model: str, schema: dict | None, system: str | None, task: str
-) -> dict:
+def _openai(key, model, system, prompt, schema, max_tokens):
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
+    capture_payload("input", lambda: {"messages": messages, "response_format": "json_object"})
+    settings = {"extra_body": {"reasoning_effort": "none"}} if model.lower().replace(" ", "-").startswith("gpt-6") else {}
+    with _openai_client(key) as client:
+        response = client.chat.completions.create(
+            model=model, messages=messages, response_format={"type": "json_object"},
+            max_completion_tokens=max_tokens, **settings,
+        )
+        usage = response.usage
+        details = getattr(usage, "prompt_tokens_details", None)
+        return response.choices[0].message.content, {
+            "input_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+            "output_tokens": getattr(usage, "completion_tokens", 0) or 0,
+            "cache_read_tokens": getattr(details, "cached_tokens", 0) or 0,
+        }
+
+
+def _gemini(key, model, system, prompt, schema, max_tokens):
     from google import genai
 
     from backend.integrations.llm.rate_limiter import gemini_limiter
 
-    key = get_provider_key("gemini", GEMINI_API_KEY)
+    gemini_limiter.wait_and_acquire(tokens=1)
+    capture_payload("input", lambda: {
+        "instructions": [system], "messages": [{"role": "user", "content": prompt}],
+        "response_format": "application/json",
+    })
+    with genai.Client(api_key=key, vertexai=False) as client:
+        response = client.models.generate_content(
+            model=model, contents=prompt,
+            config={"system_instruction": system, "response_mime_type": "application/json",
+                    "max_output_tokens": max_tokens, "temperature": 0.0},
+        )
+        usage = response.usage_metadata
+        return response.text, {
+            "input_tokens": getattr(usage, "prompt_token_count", 0) or 0,
+            "output_tokens": (getattr(usage, "candidates_token_count", 0) or 0)
+            + (getattr(usage, "thoughts_token_count", 0) or 0),
+            "cache_read_tokens": getattr(usage, "cached_content_token_count", 0) or 0,
+        }
+
+
+def _anthropic(key, model, system, prompt, schema, max_tokens):
+    from anthropic import Anthropic
+
+    messages = [{"role": "user", "content": prompt}]
+    tools = [{"name": "result", "description": "Return the requested structured result.",
+              "input_schema": schema or {"type": "object"}}]
+    capture_payload("input", lambda: {"instructions": [system], "messages": messages, "tools": tools})
+    with Anthropic(api_key=key) as client:
+        response = client.messages.create(
+            model=model, system=system, messages=messages, tools=tools,
+            tool_choice={"type": "tool", "name": "result"}, max_tokens=max_tokens,
+        )
+        usage = response.usage
+        cached = usage.cache_read_input_tokens or 0
+        for block in response.content:
+            if block.type == "tool_use" and block.name == "result":
+                return block.input, {
+                    "input_tokens": usage.input_tokens + cached + (usage.cache_creation_input_tokens or 0),
+                    "output_tokens": usage.output_tokens,
+                    "cache_read_tokens": cached,
+                }
+    raise AgentLLMError("Anthropic returned no structured result")
+
+
+_CALLS = {"openai": _openai, "gemini": _gemini, "anthropic": _anthropic}
+_NAMES = {"openai": "OpenAI", "gemini": "Gemini", "anthropic": "Anthropic"}
+
+
+def _extract_json(raw):
+    if isinstance(raw, dict):
+        return raw
+    try:
+        value = json.loads(raw or "", strict=False)
+    except json.JSONDecodeError:
+        fenced = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", raw or "")
+        if not fenced:
+            raise
+        value = json.loads(fenced.group(1), strict=False)
+    if isinstance(value, dict):
+        return value
+    raise ValueError("Expected a JSON object")
+
+
+def request_json(
+    selection: AgentModelSelection, prompt: str, *, system: str, task: str,
+    schema: dict | None = None, max_tokens: int = 32000, attempts: int = 1,
+) -> tuple[dict, dict]:
+    provider = "openai" if selection.provider == "luna" else selection.provider
+    call = _CALLS.get(provider)
+    if call is None:
+        raise AgentLLMError("Unknown LLM provider")
+    label = _NAMES[provider]
+    key = get_provider_key(provider)
     if not key:
-        raise AgentLLMError("GEMINI_API_KEY not set")
-
-    client = genai.Client(api_key=key)
-    system_instruction = system or "You are a careful property title-verification agent. Reply with JSON only."
-    if schema:
-        system_instruction += f"\n\nEXPECTED JSON SHAPE:\n{json.dumps(schema, indent=2)}"
-
-    last_exc: Exception | None = None
-    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        raise AgentLLMError(f"{label}: API key is not configured")
+    if schema and provider != "anthropic":
+        system += "\n\nEXPECTED JSON SHAPE:\n" + json.dumps(schema)
+    started = time.monotonic()
+    for attempt in range(1, attempts + 1):
         try:
-            gemini_limiter.wait_and_acquire(tokens=1)
-            with observe("model.request", provider="gemini", model=model, purpose=task, attempt=attempt):
-                capture_payload("input", lambda: {
-                    "instructions": [system_instruction],
-                    "messages": [{"role": "user", "content": prompt}],
-                    "response_format": "application/json",
-                })
-                response = client.models.generate_content(
-                    model=model,
-                    contents=prompt,
-                    config={
-                        "response_mime_type": "application/json",
-                        "temperature": 0.0,
-                        "max_output_tokens": 32768,
-                        "system_instruction": system_instruction,
-                    },
-                )
-                capture_payload("output", lambda: {"content": response.text})
-                return _extract_json(response.text or "")
-        except Exception as e:
-            last_exc = e
-            transient = any(
-                x in str(e).lower()
-                for x in ["503", "429", "quota", "exhausted", "resource_exhausted",
-                          "rate", "unavailable", "too many requests"]
-            )
-            if not transient or attempt == _MAX_ATTEMPTS:
-                raise AgentLLMError(f"gemini call failed for task {task}: {e}") from e
-            time.sleep(min(2 ** attempt, 30) + random.uniform(0, 1))
-
-    raise AgentLLMError(f"gemini call failed for task {task}: {last_exc}")
-
-
-def _openai_complete_json(
-    prompt: str, *, model: str, schema: dict | None, system: str | None, task: str
-) -> dict:
-    """OpenAI-compatible provider for JSON mode (used for summaries)."""
-    key = get_provider_key("openai", OPENAI_API_KEY)
-    if not key:
-        raise AgentLLMError("OPENAI_API_KEY not set")
-
-    from openai import OpenAI
-
-    client = OpenAI(
-        api_key=key,
-        base_url=OPENAI_API_BASE or None,
-        default_query={"api-version": OPENAI_API_VERSION} if OPENAI_API_BASE else None,
-    )
-
-    system_instruction = system or "You are a careful property title-verification agent. Reply with JSON only."
-    if schema:
-        system_instruction += f"\n\nEXPECTED JSON SHAPE:\n{json.dumps(schema, indent=2)}"
-
-    messages = [
-        {"role": "system", "content": system_instruction},
-        {"role": "user", "content": prompt},
-    ]
-
-    last_exc: Exception | None = None
-    for attempt in range(1, _MAX_ATTEMPTS + 1):
-        try:
-            with observe(
-                "model.request", provider="openai", model=model, purpose=task, attempt=attempt
-            ):
-                capture_payload("input", lambda: {"messages": messages, "response_format": "json_object"})
-                response = client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    max_completion_tokens=32000,
-                    extra_body={"reasoning_effort": "none"},
-                    response_format={"type": "json_object"},
-                )
-                capture_payload("output", lambda: {"content": response.choices[0].message.content})
-                return _extract_json(response.choices[0].message.content or "")
-        except Exception as e:
-            last_exc = e
-            transient = any(
-                x in str(e).lower()
-                for x in ["429", "rate", "timeout", "503", "502", "504", "quota", "unavailable"]
-            )
-            if not transient or attempt == _MAX_ATTEMPTS:
-                raise AgentLLMError(f"openai call failed for task {task}: {e}") from e
-            time.sleep(min(2 ** attempt, 30) + random.uniform(0, 1))
-
-    raise AgentLLMError(f"openai call failed for task {task}: {last_exc}")
-
-
-# -- provider registry ---------------------------------------------------------
-
-_JSON_PROVIDERS: dict[str, Callable] = {
-    "gemini": _gemini_complete_json,
-    "openai": _openai_complete_json,
-    "luna": _openai_complete_json,
-}
+            with observe("model.request", provider=provider, model=selection.model,
+                         purpose=task, attempt=attempt) as event:
+                raw, usage = call(key, selection.model, system, prompt, schema, max_tokens)
+                capture_payload("output", lambda: {"content": raw})
+                event.update(usage)
+                return _extract_json(raw), {
+                    **usage, "model": selection.model, "provider": provider,
+                    "latency_ms": int((time.monotonic() - started) * 1000),
+                }
+        except Exception as exc:
+            status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+            if status in (429, 500, 502, 503, 504, 529) and attempt < attempts:
+                time.sleep(min(2 ** attempt, 30))
+                continue
+            reason = f"Error code: {status}" if isinstance(status, int) else type(exc).__name__
+            raise AgentLLMError(f"{label}: {reason}") from None
+    raise AgentLLMError(f"{label}: no attempts configured")
 
 
 def complete_json(
-    prompt: str, *, schema: dict | None = None, system: str | None = None, task: str = "agent"
+    prompt: str, *, schema: dict | None = None, system: str | None = None, task: str = "agent",
 ) -> dict:
-    selection = model_override()
-    provider = selection.provider if selection else (CLEARTITLE_AGENT_PROVIDER or "gemini").lower()
-    fn = _JSON_PROVIDERS.get(provider)
-    if fn is None:
-        raise AgentLLMError(f"unknown agent provider {provider!r}")
-    model = selection.model if selection else CLEARTITLE_AGENT_MODEL
-    return fn(prompt, model=model, schema=schema, system=system, task=task)
+    selection = model_override() or AgentModelSelection(
+        (config.CLEARTITLE_AGENT_PROVIDER or "gemini").lower(), config.CLEARTITLE_AGENT_MODEL,
+    )
+    result, _ = request_json(
+        selection, prompt, schema=schema or {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"]},
+        system=system or "Reply with a JSON object containing the requested result.", task=task,
+        attempts=max(1, config.CLEARTITLE_AGENT_MAX_ATTEMPTS),
+    )
+    return result

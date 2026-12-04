@@ -313,12 +313,13 @@ export function VerificationDashboard() {
     return () => { cancelled = true; };
   }, []);
 
-  const healthOk = !!health && !!health.sarvam_key && !!health.openai_key && !!health.agent_provider_key;
+  const classifierReady = health?.classification_provider_key ?? health?.openai_key;
+  const healthOk = !!health && !!health.sarvam_key && !!classifierReady && !!health.agent_provider_key;
   const healthText = !health ? "Checking..."
     : healthOk ? "API keys loaded"
       : `⚠ Missing: ${[
           !health.sarvam_key && "Sarvam",
-          !health.openai_key && "OpenAI",
+          !classifierReady && `${health.classification_provider ?? 'OpenAI'} classification provider`,
           !health.agent_provider_key && `${health.agent_provider} agent provider`,
         ].filter(Boolean).join(", ")}`;
 

@@ -25,7 +25,7 @@ flowchart LR
     mysql[("MySQL<br/>Cases, documents and verification")]
     files[("Shared files<br/>Uploads and processing artifacts")]
     ocr["Sarvam OCR"]
-    models["OpenAI or Gemini<br/>Configured agent model"]
+    models["OpenAI, Gemini or Anthropic<br/>Configured model"]
 
     browser <-->|"HTTP requests and results"| api
     api -->|"Enqueue jobs"| queue -->|"Dispatch jobs"| worker
@@ -70,7 +70,7 @@ sequenceDiagram
 | **API layer** | FastAPI, Uvicorn | REST API with JWT auth (optional Google OAuth) for cases, results, verification and the PDF report |
 | **Async tasks** | Celery, Redis | Idempotent pipeline stages, chain build and verification runs |
 | **OCR** | Sarvam AI Vision OCR | Mixed Kannada/English text; PDFs over 10 pages are split into overlapping chunks |
-| **Agents** | Pydantic AI; OpenAI (`GPT-6 Luna`) by default, Gemini optional | ClearTitle agent (Phase A); Lead, Document Examiner and Report writer (Phase B) |
+| **Agents** | Pydantic AI with OpenAI, Gemini or Anthropic | ClearTitle agent (Phase A); Lead, Document Examiner and Report writer (Phase B) |
 | **PDF report** | reportlab | Renders the advocate-style report, with no system libraries needed |
 | **Database** | MySQL | Users, cases, documents, title chains, verification case files, runs, events, reports |
 
@@ -513,18 +513,19 @@ in the deployment's `.env`, then run `docker compose up -d --build api worker`.
 Both services use the same secret to read encrypted provider keys. Keep it
 with your secure deployment backups so database restores can still decrypt them.
 
-Use **Provider keys** to replace credentials for OpenAI, Gemini or Sarvam.
+Use **Provider keys** to replace credentials for OpenAI, Gemini, Anthropic or Sarvam.
 A saved key takes priority over that provider's environment key. The dashboard
 returns only credential status. New jobs read the saved key when creating a
 provider client. An active job may continue with the client it already opened.
 
-In the same page, choose OpenAI or Gemini and search directly in the **Model**
+In the same page, choose OpenAI, Gemini or Anthropic and search directly in the **Model**
 field. The options come from the catalog available to the configured provider
 key. You can also enter a custom model ID. Choose a model that supports tool
 calling and structured outputs. Saving applies the override to future chain
-and verification runs without restarting Docker. **Use environment defaults**
-restores the deployment's default and per-role model settings. OCR and the
-document classification model keep their own configuration.
+and verification runs, as well as upload classification and missing document
+summaries, without restarting Docker. Each new job uses the saved selection
+when it starts. **Use environment defaults** restores the deployment's agent,
+per-role and classification settings. Sarvam continues to handle OCR.
 
 ### Worker observability
 

@@ -1,12 +1,14 @@
 """Resolve the dashboard agent model or keep the environment defaults."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
 from backend import config
 from backend.database.repositories import agent_model_settings as repository
 
-AgentProvider = Literal["openai", "gemini"]
+AgentProvider = Literal["openai", "gemini", "anthropic"]
 
 
 @dataclass(frozen=True)
@@ -15,11 +17,29 @@ class AgentModelSelection:
     model: str
 
 
+_job_selection: ContextVar[tuple[AgentModelSelection | None] | None] = ContextVar(
+    "job_model_selection", default=None
+)
+
+
 def model_override() -> AgentModelSelection | None:
+    pinned = _job_selection.get()
+    if pinned is not None:
+        return pinned[0]
     if not config.PROVIDER_KEYS_ENCRYPTION_KEY:
         return None
     row = repository.load()
     return AgentModelSelection(*row) if row else None
+
+
+@contextmanager
+def pin_model_override():
+    """Use one settings snapshot for the duration of a job, including no override."""
+    token = _job_selection.set((model_override(),))
+    try:
+        yield
+    finally:
+        _job_selection.reset(token)
 
 
 def agent_model_status() -> dict:

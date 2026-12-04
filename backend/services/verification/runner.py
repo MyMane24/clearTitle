@@ -14,7 +14,7 @@ import uuid
 from dataclasses import dataclass
 
 from pydantic_ai import UsageLimits
-from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
 from pydantic_ai.usage import RunUsage
 
 from backend.config import (
@@ -25,6 +25,7 @@ from backend.config import (
     VERIFY_REPORT_MODEL,
     VERIFY_RUN_COST_LIMIT_USD,
 )
+from backend.integrations.llm.agent_llm import AgentLLMError
 from backend.logger import get_logger
 from backend.services.agent_model_settings import AgentModelSelection, model_override
 from backend.services.verification import case_file as cf
@@ -176,7 +177,7 @@ def task_prompt(
 
 
 async def run(
-    case_id: str, *, store: Store, models: Models, kind: str = "full", fresh: bool = False
+    case_id: str, *, store: Store, models: Models | None = None, kind: str = "full", fresh: bool = False
 ) -> dict:
     """Run verification for a case and return ``{status, run_id, ...}``.
 
@@ -193,13 +194,15 @@ async def run(
         case=case,
         text_of=TextCache(lambda doc_id: store.text(case_id, doc_id)),
         emit=emit,
-        examiner_model=models.examiner,
     )
     version = store.save_case_file(case, version)
     agent_run = None
     status, error, result = ERROR, None, {}
     emit("run", f"Verification started ({'fresh' if fresh else kind})", run_id)
     try:
+        if models is None:
+            models = default_models()
+        deps.examiner_model = models.examiner
         async with lead_agent.iter(
             task_prompt(case, deps, kind, notes, fresh),
             deps=deps,
@@ -230,6 +233,12 @@ async def run(
     except CostLimitError as exc:
         status, error = INCOMPLETE, str(exc)
         emit("run", f"Stopped: {exc}. Progress is saved; run again to continue.", run_id)
+    except (ModelHTTPError, AgentLLMError) as exc:
+        error = (
+            f"{exc.model_name}: Error code: {exc.status_code}"
+            if isinstance(exc, ModelHTTPError) else str(exc)
+        )
+        emit("run", "The model provider request failed. Progress is saved.", run_id)
     except Exception as exc:
         logger.exception("verification_failed case_id=%s run_id=%s", case_id, run_id)
         status, error = ERROR, f"{type(exc).__name__}: {exc}"

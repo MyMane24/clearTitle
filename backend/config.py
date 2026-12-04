@@ -47,6 +47,7 @@ MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", os.getenv("MYSQL_DATABASE_V2", "pro
 # -- API keys -------------------------------------------------------------------
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 PROVIDER_KEYS_ENCRYPTION_KEY = os.getenv("PROVIDER_KEYS_ENCRYPTION_KEY", "")
 
