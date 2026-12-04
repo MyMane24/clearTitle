@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 from contextlib import ExitStack
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ from pydantic_ai import ModelResponse, ToolCallPart, models
 from pydantic_ai.messages import UserPromptPart
 from pydantic_ai.models.function import FunctionModel
 
+from backend import config, observability
 from backend.schemas.analysis import phase_a_hash
 from backend.services import chain_builder, cleartitle_agent
 from backend.services.verification import runner
@@ -363,12 +365,75 @@ def check_scenario(name, outcome, store):
         assert links[0]["related_events"][0]["type"].casefold() == "conversion"
 
 
+def dashboard_result(name, live):
+    from backend.services.agent_model_settings import agent_model_status, pin_model_override
+
+    expected = SCENARIOS[name]
+    events = []
+    with ExitStack() as stack:
+        if not live:
+            stack.enter_context(patch.object(config, "PROVIDER_KEYS_ENCRYPTION_KEY", ""))
+        stack.enter_context(pin_model_override())
+        stack.enter_context(patch.object(observability, "_emit", events.append))
+        selection = agent_model_status() if live else {"provider": "scripted", "model": "Fixture"}
+        outcome, store = run_scenario(name, live=live)
+    report = store.latest_report(CASE) if store else None
+    usage = next(iter(store.runs.values())).get("usage", {}) if store and store.runs else {}
+    model_calls = [
+        event for event in events
+        if event["operation"] == "model.request" and event["event"] == "end"
+    ]
+    try:
+        check_scenario(name, outcome, store)
+        passed = True
+    except AssertionError:
+        passed = False
+    findings = report.evidence_findings if report else []
+    flags = [item.finding for item in findings]
+    backend = Path(__file__).resolve().parents[1]
+    instructions = sorted([
+        *backend.joinpath("prompts").glob("*.txt"), *backend.joinpath("skills").rglob("skill.md"),
+    ])
+    revision = sha256(b"\0".join(path.read_bytes() for path in instructions)).hexdigest()[:12]
+    needles = {
+        "grant-permission-wrong-hissa": ("hissa 2", "hissa 3"),
+        "release-wrong-parcel": ("site 14",),
+        "access-over-adjacent-site": ("site 14", "site 16"),
+    }.get(name)
+    # Live models must state the IDs, in addition to citing the correct page.
+    if live and needles:
+        passed = passed and any(
+            all(term in item.finding.casefold() for term in needles)
+            and "CHECK.pdf, p. 2" in item.evidence for item in findings
+        )
+    return {
+        "scenario": name, "provider": selection["provider"], "model": selection["model"],
+        "instruction_revision": revision,
+        "passed": passed, "expected_opinion": "paused" if expected.paused else expected.opinion,
+        "actual_opinion": report.opinion if report else outcome["status"],
+        "expected_finding": expected.finding, "findings": flags,
+        "citations": [citation for item in findings for citation in item.evidence],
+        "expected_request": expected.request,
+        "requests": [item.document for item in report.documents_required] if report else [],
+        "usage": usage,
+        "model_requests": len(model_calls),
+        "retries": sum(bool(event.get("retry")) for event in model_calls),
+        "input_tokens": sum(event.get("input_tokens") or 0 for event in model_calls),
+        "output_tokens": sum(event.get("output_tokens") or 0 for event in model_calls),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", choices=SCENARIOS)
     parser.add_argument("--live", action="store_true", help="Use configured, billable LLMs.")
     parser.add_argument("--output-dir", type=Path, help="Save the produced PDF and JSON report.")
+    parser.add_argument("--dashboard", action="store_true", help="Print a developer result.")
     args = parser.parse_args()
+    if args.dashboard:
+        result = dashboard_result(args.scenario, args.live)
+        print("REGRESSION_RESULT " + json.dumps(result), flush=True)
+        return
     outcome, store = run_scenario(args.scenario, live=args.live)
     result = {"outcome": outcome, "verification_runs": store.runs if store else {}}
     report = store.latest_report(CASE) if store else None

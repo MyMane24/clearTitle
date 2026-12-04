@@ -8,6 +8,7 @@ import {
   HealthStatus, StatusResponse, getToken, setToken,
 } from '../api/backend';
 import { CaseResults } from './results/CaseResults';
+import { EvidencePreview } from './results/EvidencePreview';
 import { documentErrorMessage, pipelineErrors } from './results/labels';
 import {
   AlertTriangle, Check, CheckCircle2, FileText, FileUp,
@@ -202,6 +203,7 @@ export function VerificationDashboard() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [files, setFiles] = useState<SlotFile[]>([]);
   const [currentCaseId, setCurrentCaseId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ caseId: string; docId: string; filename: string } | null>(null);
   const [view, setView] = useState<View>('upload');
   const [progressPct, setProgressPct] = useState(0);
   const [progressLabel, setProgressLabel] = useState('Initialising...');
@@ -575,14 +577,9 @@ export function VerificationDashboard() {
 
   // -- Results actions --
   const openPdf = (docId: string) => {
-    const url = `/api/case/${currentCaseId}/doc/${docId}/pdf`;
-    const token = getToken();
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    fetch(url, { headers })
-      .then(r => { if (!r.ok) throw new Error('Failed'); return r.blob(); })
-      .then(blob => window.open(URL.createObjectURL(blob), '_blank'))
-      .catch(() => alert('Could not load the PDF. Please try again.'));
+    if (!currentCaseId) return;
+    const filename = results?.documents.find(doc => doc.doc_id === docId)?.filename || 'Document PDF';
+    setPreview({ caseId: currentCaseId, docId, filename });
   };
 
   const skipDoc = async (docId: string) => {
@@ -700,6 +697,8 @@ const visibleErrors = pipelineErrors(statusData, results);
 
   return (
     <div className="ctd-root">
+      {preview && preview.caseId === currentCaseId && <EvidencePreview {...preview}
+        key={preview.caseId + ':' + preview.docId} close={() => setPreview(null)} />}
       {/* Main Top Bar */}
       <header className={`header ${auth ? '' : 'header-guest'}`}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>

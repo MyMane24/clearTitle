@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from backend.schemas.chain import DocumentedTransaction
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -510,6 +510,31 @@ def migrate(data: dict) -> dict:
     if version == 4:  # 2026-11-23: one complete record per transfer
         data = _to_v5(data)
         version = 5
+    if version == 6:
+        removed = {"where_to_get", "upload_feedback", "rejected_doc_id"}
+        data["requests"] = [
+            {key: value for key, value in request.items() if key not in removed}
+            for request in data.get("requests", [])
+        ]
+
+        def strip_document_guidance(record: dict) -> dict:
+            return {
+                **record,
+                "documents": [
+                    {key: value for key, value in document.items() if key not in removed}
+                    for document in record.get("documents", [])
+                ],
+            }
+
+        data["transfers"] = [
+            strip_document_guidance(transfer) for transfer in data.get("transfers", [])
+        ]
+        data["property_today"] = {
+            name: strip_document_guidance(section) if section is not None else None
+            for name, section in data.get("property_today", {}).items()
+        }
+    if version in (5, 6):
+        data["schema_version"] = SCHEMA_VERSION
     return data
 
 

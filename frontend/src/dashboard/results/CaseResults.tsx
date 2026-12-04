@@ -262,7 +262,9 @@ function ChainPage({ results, state, onOpenPdf }: CaseResultsViewProps) {
 }
 
 /** The property as it stands today: encumbrances, revenue records, tax and approvals. */
-function PropertyToday({ caseFile, label }: { caseFile: NonNullable<VerificationState['case_file']>; label: (text: string) => string }) {
+function PropertyToday({ caseFile, label }: {
+  caseFile: NonNullable<VerificationState['case_file']>; label: (text: string) => string;
+}) {
   const sections = Object.entries(caseFile.property_today || {}) as [SectionName, NonNullable<VerificationState['case_file']>['property_today'][SectionName]][];
   return (
     <Section id="cr-today-title" title="The property today" note="Checked after the last transfer.">
@@ -273,7 +275,8 @@ function PropertyToday({ caseFile, label }: { caseFile: NonNullable<Verification
           return (
             <li key={name}>
               <span className="cr-doc-name">{SECTION_LABEL[name]}</span>
-              <span className="cr-doc-type">{section ? label(section.note) : ''}</span>
+              <span className="cr-doc-type">{section ? label(section.note) : ''}
+              </span>
               <span className={`cr-status cr-tone-${tone}`}>{state}</span>
             </li>
           );

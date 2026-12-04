@@ -183,6 +183,7 @@ export function ObservabilityPage() {
           <div className="obs-brand"><Activity size={18} aria-hidden="true" /> ClearTitle Developer</div>
           <nav className="obs-header-links" aria-label="Developer tools">
             <Link to="/admin/instructions">Prompts and skills</Link>
+            <Link to="/admin/regressions">Regression checks</Link>
             <Link to="/admin/architecture">Architecture</Link>
             <Link to="/admin/provider-keys">Provider keys</Link>
             {available && <Link to={selectedCase ? `/admin/ocr/${encodeURIComponent(selectedCase)}` : '/admin/ocr'}>OCR viewer</Link>}

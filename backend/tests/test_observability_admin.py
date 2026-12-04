@@ -45,6 +45,16 @@ def test_only_explicitly_allowed_account_can_read_observations(monkeypatch):
         return {"Authorization": f"Bearer {token}"}
 
     path = "/admin/observability"
+    assert client.get(f"{path}/regressions").status_code == 401
+    assert client.post(
+        f"{path}/regressions", headers=headers("customer"), json={"scenario": "complete-sale"}
+    ).status_code == 403
+    assert "complete-sale" in client.get(
+        f"{path}/regressions", headers=headers("developer")
+    ).json()["scenarios"]
+    assert client.post(
+        f"{path}/regressions", headers=headers("developer"), json={"scenario": "unknown"}
+    ).status_code == 400
     key_path = f"{path}/provider-keys"
     fake_key = "synthetic-key-for-rotation"
     stored: dict[str, bytes] = {}

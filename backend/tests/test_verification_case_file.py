@@ -134,3 +134,23 @@ def test_older_schemas_still_reach_the_current_one():
 
 def test_text_hash_changes_with_text():
     assert cf.text_hash("a") != cf.text_hash("b")
+def test_v6_request_guidance_is_removed_without_losing_the_request():
+    data = {
+        "schema_version": 6,
+        "case_id": "legacy",
+        "requests": [{
+            "id": "R1", "document": "Sale deed", "reason": "Shows the sale",
+            "status": "received", "doc_id": "D2", "needed_for": ["encumbrances"],
+            "where_to_get": "Registry", "upload_feedback": "Different parcel",
+            "rejected_doc_id": "D1",
+        }],
+        "property_today": {"encumbrances": {"note": "Pending", "documents": [{
+            "name": "Sale deed", "proves": "Shows the sale", "status": "missing",
+            "request_id": "R1", "where_to_get": "Registry", "upload_feedback": "Different parcel",
+        }]}},
+    }
+    case = cf.load(data)
+    assert case.requests[0].status == "received"
+    assert case.requests[0].doc_id == "D2"
+    assert case.property_today.encumbrances.documents[0].request_id == "R1"
+    assert "upload_feedback" not in case.model_dump_json()

@@ -27,10 +27,34 @@ from backend.services.provider_keys import (
     provider_key_status,
     replace_provider_key,
 )
+from backend.services.regression import RegressionError, run_regression
 from backend.services.verification.case_file_reference import case_file_reference
 from backend.services.verification.skills import SKILLS_DIR
+from backend.tests.synthetic_title_cases import SCENARIOS
 
 router = APIRouter(prefix="/admin/observability", include_in_schema=False)
+
+
+class RegressionRequest(BaseModel):
+    scenario: str = Field(max_length=100)
+    live: bool = False
+
+
+@router.get("/regressions", dependencies=[Depends(require_developer)])
+def list_regressions(response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    return {"scenarios": sorted(SCENARIOS)}
+
+
+@router.post("/regressions", dependencies=[Depends(require_developer)])
+def run_regression_case(request: RegressionRequest, response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return run_regression(request.scenario, live=request.live)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Unknown synthetic case") from None
+    except RegressionError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
 
 
 class AgentModelUpdate(BaseModel):

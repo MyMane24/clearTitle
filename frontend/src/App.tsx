@@ -5,6 +5,7 @@ import { PricingPage } from './pages/PricingPage';
 import { HowItWorksPage } from './pages/HowItWorksPage';
 import { OcrViewerPage } from './pages/OcrViewerPage';
 import { ObservabilityPage } from './pages/ObservabilityPage';
+import { RegressionPage } from './pages/RegressionPage';
 import { AgentInstructionsPage } from './pages/AgentInstructionsPage';
 import { ArchitecturePage } from './pages/ArchitecturePage';
 import { ProviderKeysPage } from './pages/ProviderKeysPage';
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/app" element={<VerificationDashboard />} />
         <Route path="/admin/observability" element={<ObservabilityPage />} />
+        <Route path="/admin/regressions" element={<RegressionPage />} />
         <Route path="/admin/instructions" element={<AgentInstructionsPage />} />
         <Route path="/admin/architecture" element={<ArchitecturePage />} />
         <Route path="/admin/provider-keys" element={<ProviderKeysPage />} />
