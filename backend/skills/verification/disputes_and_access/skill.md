@@ -1,22 +1,8 @@
 # Skill: Disputes, possession and access
 
-- **Court or revenue proceeding:** Match the forum, case number or CNR, parties,
-  parcel, order date, and operative direction. Separate a pleading or case-status
-  entry from an order. Distinguish interim injunction, attachment, decree,
-  dismissal and disposal. Check a later stay, appeal or modification when
-  supplied. If the current effect is unclear, name the certified operative
-  order or current status needed. A match by party name alone does not establish
-  that the case affects this property. Use the orders actually in evidence.
-- **Overlap or competing transfers:** Compare operative schedules, parties,
-  shares, execution and registration dates and earlier source instruments.
-  Trace any rectification, partition or cancellation to its named instrument.
-  Cite both records for an apparent overlap. Escalate a disputed boundary,
-  contested will, incompatible decree, or alleged fraud as an unresolved issue
-  when the governing facts are unverified. Describe the observed inconsistency.
-- **Possession and access:** Distinguish physical use, possession, access
-  rights, a lease or license, and title. Identify the benefited and burdened
-  parcels, route, extent, and restrictions in a deed, plan, or order. A road
-  shown as a boundary, tax payment, shared use, or assertion of long possession
-  alone does not establish a right of way or adverse title. Where material,
-  identify the survey, access instrument, order, or independent site check
-  needed.
+Use for proceedings, competing claims, possession or access.
+
+- **Proceedings.** Match forum, case number/CNR, parties, parcel, date and operative relief. A name match alone leaves parcel coverage open. Distinguish pleadings and listings from orders, and injunctions or attachments from final disposal. Check any later appeal, stay or modification.
+- **Overlap.** Compare operative schedules, parties, shares, execution and registration dates, and source instruments. Trace any rectification, partition or cancellation to the affected instrument. Cite both records. Keep disputed boundaries, wills, conflicting decrees and allegations open where the facts are unresolved.
+- **Access and possession.** Distinguish physical use, possession, lease or licence, easement and title. Trace ಮಾರ್ಗ ಹಕ್ಕು to the benefited and burdened parcels, route, extent, restrictions and asserted basis, such as grant, necessity, prescription or licence. A road shown as a boundary, tax payment, shared use or long possession alone cannot establish an easement or adverse title.
+- **Record or request.** State the verified scope. Identify the specific operative order, survey, access instrument or independent site check needed.

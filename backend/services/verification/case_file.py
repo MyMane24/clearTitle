@@ -163,6 +163,9 @@ class Concern(_Model):
     )
     text: Text = Field(description="One or two short sentences a buyer understands.")
     citations: list[Citation] = Field(default_factory=list)
+    authority_ids: list[str] = Field(
+        default_factory=list, description="Applicable reference IDs from lookup_authority."
+    )
 
 
 class Connection(_Model):

@@ -1,33 +1,8 @@
 # Skill: Succession and inheritance
 
-Load when an owner died and the property passed to heirs, by will or by intestate succession.
+Use when title passed at death by will or intestacy.
 
-## How it is proved
-- Intestate inheritance transfers by law. Use the evidence below to identify the heirs and their shares.
-- A death certificate establishes who died and when. Use heirship records or a will to establish who acquired the property. When the evidence reports the ownership change, use `insert_transfer` for the succession if it is absent from the chain. Record any remaining heirship concern or required document on that succession.
-- **Intestate succession** is proved by:
-  - the death certificate (who died, and when);
-  - who survived the deceased: a family tree, surviving family members certificate, legal heir certificate, or relevant adjudication;
-  - the applicable succession law and the shares that follow from the dates and facts it requires;
-  - the mutation or khata as corroboration of the recorded names.
-- Check the scope of a document called a succession certificate. A certificate
-  confined to debts or securities does not establish succession to the land.
-- **Succession under a will** is proved by the will, its proper execution, and probate or letters of administration where the law requires them, followed by mutation.
-
-## Checks
-- The death is before the heirs' transfer.
-- Account for each heir whose share the later instrument purports to convey,
-  including any intervening succession, partition, or release. Check whether
-  the deceased held self-acquired, joint, or coparcenary property when that
-  affects the calculation. Use applicable dates and facts, including any
-  relevant prior disposition. Never infer someone's personal law from their name.
-- For a minor heir's interest, apply the capacity and permission checks in `minor_property`.
-
-## Missing documents (list each one that is not uploaded)
-- Death certificate, if not uploaded.
-- A heirship document (family tree or legal heir certificate), if not uploaded.
-- The mutation in the heirs' names, if the revenue records do not show it.
-- For a will: the will, and probate where required.
-
-## Share reconciliation
-Compare each heir's share to what the later instrument conveys. For an heir who did not sign, cite any registered release covering that person's share in this parcel. Otherwise name the unexplained share and the heirship evidence or release required.
+- Use the death certificate to establish who died and when. Intestate title passes by law. Identify surviving heirs from a family tree, surviving-member or heirship records, or adjudication. Calculate shares using the applicable law, relevant dates and prior dispositions. Establish personal law from evidence rather than names. A certificate limited to debts or securities does not establish land succession.
+- For a will, check the instrument, execution and probate or letters of administration where required. Treat mutation or khata as corroboration of the recorded heirs. Distinguish separate, joint and coparcenary property where shares depend on it.
+- Establish death before any heir's conveyance. Use insert_transfer for a supported missing succession link and record outstanding heirship on that link. Reconcile each share through later deaths, partition, release and sale. For a nonsigning heir, verify any registered release covers their share in this parcel. Apply the minors skill to a minor's interest.
+- Name any omitted heir and affected share. Request the specific missing death, heirship, will, probate, mutation or registered release evidence.

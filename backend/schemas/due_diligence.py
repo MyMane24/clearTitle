@@ -119,10 +119,18 @@ class RequiredDocument(_Model):
     reason: Text
 
 
+class ReportAuthority(_Model):
+    id: str
+    title: str
+    provision: str
+    url: str
+
+
 class ReportFinding(_Model):
     subject: Text
     finding: Text
     evidence: list[str] = Field(default_factory=list)
+    authorities: list[ReportAuthority] = Field(default_factory=list)
 
 
 class DueDiligenceReport(BaseModel):

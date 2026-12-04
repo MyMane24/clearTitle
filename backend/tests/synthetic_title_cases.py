@@ -138,6 +138,20 @@ SCENARIOS = {
         "Approved sketch: Site 14 was carved from Hissa 2, with matching extent and boundaries.",
         opinion="CLEAR",
     ),
+    "equal-area-wrong-hissa": Scenario(
+        "SURVEY_SKETCH",
+        "ಫೋಡಿ sketch: Site 14, 240 square metres, is in ಹಿಸ್ಸಾ 3. Sale schedule cites Hissa 2.",
+        "The 240 square metre extents match, but the hissa numbers differ.",
+        "Certified subdivision schedule linking Site 14 to Hissa 2",
+        request_terms=("subdivision", "hissa 2"),
+    ),
+    "revoked-gpa": Scenario(
+        "SUPPORTING_RECORD",
+        "Revocation 144/2018 withdrew the power over Site 14 before the sale dated 1 August 2019.",
+        "The recorded revocation predates the sale signed under the power.",
+        "Operative authority to convey Site 14 on the sale date",
+        deed_context="Dev Hegde signed for Meera Hegde under authority 19/2018.",
+    ),
     "omitted-heir": Scenario(
         "LEGAL_HEIR_CERTIFICATE",
         "The predecessor's heirs were Meera Hegde and Dev Hegde, each holding one-half.",
@@ -194,6 +208,18 @@ SCENARIOS = {
         "The supplied permission does not cover the granted parcel in Hissa 2.",
         "Permission covering the transfer of the granted parcel in Hissa 2",
         request_terms=("permission", "hissa 2"),
+    ),
+    "land-reforms-pending": Scenario(
+        "COURT_ORDER",
+        "The former section 79A inquiry over Hissa 2 was pending in July 2020.",
+        "The inquiry was pending in July 2020. Its disposition and the savings rule need review.",
+        "Certified disposition of the Hissa 2 section 79A inquiry",
+    ),
+    "land-reforms-final-order": Scenario(
+        "COURT_ORDER",
+        "The inquiry over Hissa 2 records a final forfeiture order dated February 2019.",
+        "The February 2019 forfeiture order covers Hissa 2. Its current effect needs review.",
+        "Certified appellate or subsequent order for the Hissa 2 forfeiture",
     ),
     "access-over-adjacent-site": Scenario(
         "SUPPORTING_RECORD",

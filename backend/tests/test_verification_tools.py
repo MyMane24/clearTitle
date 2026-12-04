@@ -1,5 +1,6 @@
 """Lead tools: each writes the Case File only when its gates pass."""
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +10,7 @@ from backend.services.verification import case_file as cf
 from backend.services.verification import gates, tools
 from backend.services.verification.deps import VerifyDeps
 from backend.services.verification.events import ListSink
+from backend.services.verification.report import report_findings
 from backend.tests.verification_fixtures import TEXTS, new_case_file
 
 
@@ -93,6 +95,35 @@ def test_the_result_is_worked_out_from_the_record():
     assert result(ctx, "PA-TC-0001") == "defective"
     record(ctx, "PA-TC-0001", documents=[DEED["PA-TC-0001"], missing("Khata extract of 1998")])
     assert result(ctx, "PA-TC-0001") == "documents_missing"
+
+
+def test_authority_lookup_respects_date_jurisdiction_and_unresolved_sources():
+    today = date(2026, 12, 4)
+    assert tools.lookup_authority("rera", date(2016, 1, 1))["status"] == "unresolved"
+    assert tools.lookup_authority("rera", today, "Kerala")["status"] == "unresolved"
+    assert tools.lookup_authority("rera", date(2027, 1, 1))["status"] == "unresolved"
+    assert tools.lookup_authority("rera", today)["references"][0]["id"] == "rera-phase-v1"
+    gap = tools.lookup_authority("ptcl", today)
+    assert gap["status"] == "unresolved" and gap["research_leads"]
+
+
+def test_recorded_finding_keeps_legal_authority_and_document_citation():
+    ctx, _ = make_ctx()
+    concern = cf.Concern(
+        severity="medium",
+        text="The sale schedule needs reconciliation with the prior survey record.",
+        citations=[cite("D1998", 1, "Purchaser: Basavaraj")],
+        authority_ids=["unknown-v1"],
+    )
+    with pytest.raises(ModelRetry, match="Unknown legal authority"):
+        record(ctx, "PA-TC-0001", concerns=[concern])
+    assert not ctx.deps.case.transfer("PA-TC-0001").recorded
+    concern.authority_ids = ["tpa-sale-v1"]
+    record(ctx, "PA-TC-0001", concerns=[concern])
+    finding = report_findings(ctx.deps.case)[0]
+    assert finding.evidence[0].endswith(", p. 1")
+    assert finding.authorities[0].id == "tpa-sale-v1"
+    assert finding.authorities[0].url.startswith("https://www.indiacode.nic.in/")
 
 
 def test_found_document_without_citation_is_refused():

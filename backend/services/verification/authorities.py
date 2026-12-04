@@ -1,0 +1,54 @@
+"""Versioned, operator-reviewed legal references for the Lead Examiner."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from pathlib import Path
+
+from pydantic import BaseModel
+
+
+class Authority(BaseModel):
+    id: str
+    topic: str
+    title: str
+    provision: str
+    url: str
+    jurisdiction: str
+    effective_from: date | None
+    reviewed_through: date
+    applicability: str
+    note: str
+
+
+_LIBRARY = Path(__file__).resolve().parents[2] / "skills" / "verification" / "authorities.json"
+_REFERENCES = [
+    Authority.model_validate(entry)
+    for entry in json.loads(_LIBRARY.read_text(encoding="utf-8"))
+]
+AUTHORITIES = {item.id: item for item in _REFERENCES if item.effective_from is not None}
+
+
+def lookup(topic: str, event_date: date, jurisdiction: str) -> dict:
+    """Return reviewed references for the event or an explicit coverage gap."""
+    matches = [
+        item.model_dump(mode="json")
+        for item in _REFERENCES
+        if item.topic == topic
+        and item.jurisdiction == jurisdiction
+        and item.effective_from is not None
+        and item.effective_from <= event_date <= item.reviewed_through
+    ]
+    if matches:
+        return {"status": "references_found", "references": matches}
+    return {
+        "status": "unresolved",
+        "reason": "No reviewed reference covers this topic, event date and jurisdiction.",
+        "research_leads": [
+            {"title": item.title, "url": item.url, "note": item.note}
+            for item in _REFERENCES
+            if item.topic == topic and item.jurisdiction == jurisdiction
+        ],
+        "available_topics": sorted({item.topic for item in _REFERENCES}),
+    }

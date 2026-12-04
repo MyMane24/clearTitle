@@ -70,7 +70,7 @@ def test_lead_has_no_skill_loading_or_task_tools():
     assert "load_skill" not in names and "update_tasks" not in names
     assert names == {
         "view_case_file", "record_transfer", "record_property_today", "insert_transfer",
-        "remove_transfer", "set_aside", "read_pages", "examine_document",
+        "remove_transfer", "set_aside", "read_pages", "examine_document", "lookup_authority",
     }  # fmt: skip
 
 

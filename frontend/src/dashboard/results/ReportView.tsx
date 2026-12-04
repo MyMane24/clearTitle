@@ -151,6 +151,13 @@ export function TitleReport({ report, label }: { report: DueDiligenceReport; lab
               <li key={i}>
                 <b>{label(item.subject)}</b>: {label(item.finding)}
                 {!!item.evidence.length && <div>{item.evidence.join(', ')}</div>}
+                {item.authorities?.map((authority) => (
+                  <div key={authority.id}>
+                    <a href={authority.url} target="_blank" rel="noreferrer">
+                      {authority.title}, {authority.provision}
+                    </a>
+                  </div>
+                ))}
               </li>
             ))}
           </ul>

@@ -278,6 +278,8 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
         *([action] for action in review),
         [("result", {"summary": "Review complete."})],
     ]
+    if scenario.finding.startswith(("The inquiry was pending", "The February 2019 forfeiture")):
+        steps.insert(1, [("lookup_authority", {"topic": "land_reforms", "event_date": "2020-07-13"})])
     certificate = (
         "The title is clear."
         if scenario.opinion == "CLEAR"
@@ -316,7 +318,11 @@ def run_scenario(name, *, live=False):
         phase_model = build_agent_model()
     else:
         phase_model = chain_model(scenario, texts, docs)
-    with patch.object(models, "ALLOW_MODEL_REQUESTS", live):
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(models, "ALLOW_MODEL_REQUESTS", live))
+        if not live:
+            stack.enter_context(patch.object(config, "PROVIDER_KEYS_ENCRYPTION_KEY", ""))
+            stack.enter_context(patch.object(config, "OBSERVABILITY_DASHBOARD_ENABLED", False))
         phase, chain = build_phase_a(docs, texts, phase_model)
         assert phase["status"] == ("paused" if scenario.paused else "done"), phase
         if scenario.paused:

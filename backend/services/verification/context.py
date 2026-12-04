@@ -78,6 +78,11 @@ def render_case_file(case: CaseFile, ctx: GateContext | None = None, lean: bool 
             if doc.status == "missing"
         ]
         lines += [f"    concern [{c.severity}]: {c.text}"[:200] for c in transfer.concerns]
+        lines += [
+            f"    legal basis for concern {index}: {', '.join(concern.authority_ids)}"
+            for index, concern in enumerate(transfer.concerns, start=1)
+            if concern.authority_ids
+        ]
     lines += ["", "PROPERTY TODAY"]
     for name in SECTIONS:
         section = case.section(name)
@@ -86,6 +91,11 @@ def render_case_file(case: CaseFile, ctx: GateContext | None = None, lean: bool 
             continue
         lines.append(f"- {name}: {'in order' if section_ok(section) else 'see concerns'}")
         lines += [f"    concern [{c.severity}]: {c.text}"[:200] for c in section.concerns]
+        lines += [
+            f"    legal basis for concern {index}: {', '.join(concern.authority_ids)}"
+            for index, concern in enumerate(section.concerns, start=1)
+            if concern.authority_ids
+        ]
     unused = {(doc_id, number) for doc_id, number, _ in unused_unexpected(case)}
     lines += [
         "",

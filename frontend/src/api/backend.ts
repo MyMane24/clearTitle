@@ -217,7 +217,12 @@ export interface DueDiligenceReport {
   history?: string[];
   certificate?: string | null;
   documents_required?: { document: string; reason: string }[];
-  evidence_findings?: { subject: string; finding: string; evidence: string[] }[];
+  evidence_findings?: {
+    subject: string;
+    finding: string;
+    evidence: string[];
+    authorities?: { id: string; title: string; provision: string; url: string }[];
+  }[];
   prepared_on?: string | null;
   changes: string[];
 }

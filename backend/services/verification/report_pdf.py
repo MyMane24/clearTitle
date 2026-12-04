@@ -228,6 +228,10 @@ def render_pdf(report: DueDiligenceReport) -> bytes:
             story.append(_p(f"{item.subject}: {item.finding}", "small"))
             if item.evidence:
                 story.append(_p(", ".join(item.evidence), "small"))
+            for authority in item.authorities:
+                story.append(_p(
+                    f"{authority.title}, {authority.provision}. {authority.url}", "small"
+                ))
     story.append(_signature(report))
     doc.build(story)
     return buffer.getvalue()

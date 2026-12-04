@@ -1,17 +1,7 @@
 # Skill: Partition and family settlement
 
-Load when a partition or family settlement allotted the target property, or when one is recited or listed in a history document.
+Use when partition or family settlement is an operative or recited link.
 
-## Checks
-- Determine whether the writing itself effects the division or records a prior
-  oral arrangement. Check registration requirements for the instrument relied
-  upon. For a reported prior arrangement, look for evidence it was acted on
-  and that the relevant shares and schedules match. A mutation entry alone
-  does not prove division or transfer of an interest.
-- The schedule allotted to the transferor matches the target property.
-- Reconcile the affected shares and who joined, including any omitted heir or
-  minor and how their interest was represented.
-- Mutation followed the partition.
-
-## Missing documents (list each one that is not uploaded)
-The partition deed, its schedule, and the mutation entry.
+- Classify the writing as an operative division or a record of a prior arrangement. Check applicable registration and evidence the earlier arrangement was acted on for these shares and schedules. Distinguish a preliminary decree from final allotment. Check whether mutation followed the partition, using it as corroboration.
+- Reconcile pre-division shares, signatories, omitted heirs and minor representation. Match the allotment schedule to the parcel and the interest later conveyed.
+- Record any unallocated or unexplained share. Request the operative deed, final decree and schedule, evidence of prior arrangement, or relevant mutation if missing.

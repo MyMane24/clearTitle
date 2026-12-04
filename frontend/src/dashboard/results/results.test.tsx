@@ -250,6 +250,12 @@ test('the report shows recorded findings with their document page references', (
         subject: 'Sale of Site 14',
         finding: 'The release covers Site 15 only.',
         evidence: ['release.pdf, p. 2'],
+        authorities: [{
+          id: 'tpa-mortgage-v1',
+          title: 'Transfer of Property Act, 1882',
+          provision: 'sections 58–60',
+          url: 'https://www.indiacode.nic.in/bitstream/123456789/2338/1/A1882-04.pdf',
+        }],
       }],
     },
   });
@@ -258,7 +264,9 @@ test('the report shows recorded findings with their document page references', (
     'Sale of Site 14',
     'The release covers Site 15 only.',
     'release.pdf, p. 2',
+    'Transfer of Property Act, 1882, sections 58–60',
   ]);
+  assert.match(html, /href="https:\/\/www\.indiacode\.nic\.in\//);
 });
 
 test('a report saved in the old format says so instead of an empty report', () => {

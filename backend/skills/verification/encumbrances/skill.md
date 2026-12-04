@@ -1,17 +1,8 @@
 # Skill: Encumbrances
 
-- **EC coverage.** Match search dates and identifiers to the subject property
-  and its parent survey before subdivision. State any uncovered period or
-  parcel. A nil result covers only the stated sources and search scope.
-- **Earlier charges.** Check mortgages, deposits of title deeds, and loans in
-  RTC column 11. Verify release before the next conveyance by matching the
-  charge reference, parcel and required registration. A bank no-dues letter
-  may have a different effect from a registered discharge. Record a subsisting
-  earlier charge on the transfer that passed it. If the discharge covers a
-  different parcel, also request a release for the subject parcel.
-- **Present charges.** Disclose the present owner's subsisting charge in the
-  encumbrances note, without creating a concern or requesting a release for it.
-- **Other burdens.** Review agreements, leases and other subsisting rights.
-  Check applicable renewal, surrender or assignment. Use the disputes and
-  access skill for litigation and attachments. Keep registry results separate
-  from lender records, possession and unrecorded claims.
+Use for registry coverage, security and other subsisting interests.
+
+- **EC.** Record office, period, identifiers and gaps, including pre-subdivision parent survey coverage. A nil result covers only that search.
+- **Earlier charges.** Match mortgage or title-deposit records and RTC column 11 to the lender, security reference and charged parcel or unit. Check whether an operative release covered that interest before the next conveyance. Check required registration and the effect of a no-dues letter. Record a charge passed onward on the affected transfer. Request a discharge for the subject interest if the supplied release covers another parcel or unit.
+- **Present charge.** Disclose the current owner's charge in the encumbrances note without creating a concern or release request for that charge.
+- **Other burdens.** Check subsisting agreements, leases and renewal, surrender or assignment. Use disputes and access for litigation and attachments. Keep registry, lender, possession and unrecorded-claim evidence distinct.

@@ -11,6 +11,7 @@ left unchanged.
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -20,6 +21,7 @@ from pydantic_ai.toolsets import FunctionToolset
 from backend.domain.chain_continuity import name_words
 from backend.integrations.llm.observability import tool_details, tool_purpose
 from backend.schemas.chain import DocumentedTransaction, SourceRef
+from backend.services.verification.authorities import AUTHORITIES, lookup
 from backend.services.verification.case_file import (
     WINDOW_YEARS,
     AddedBecause,
@@ -238,6 +240,11 @@ def _concern_problems(deps: VerifyDeps, concerns: list[Concern], key: str) -> li
             "concern", concern.text, CONCERN_MAX
         )
         problems += citation_problems(deps.gate_context, concern.citations)
+        problems += [
+            f"Unknown legal authority {item!r}. Use lookup_authority for a reviewed reference."
+            for item in concern.authority_ids
+            if item not in AUTHORITIES
+        ]
     return problems
 
 
@@ -684,6 +691,17 @@ def set_aside(ctx: RunContext[VerifyDeps], items: list[SetAsideItem]) -> str:
 # -- Evidence toolset -------------------------------------------------------------
 
 evidence_tools = FunctionToolset[VerifyDeps](id="evidence", max_retries=_TOOL_RETRIES)
+
+
+@evidence_tools.tool_plain
+def lookup_authority(topic: str, event_date: date, jurisdiction: str = "Karnataka") -> dict:
+    """Find reviewed legal references by topic, event date and jurisdiction.
+
+    Topics include deeds, registration, stamp, revenue, planning, bengaluru_transition,
+    apartments, rera, succession, partition, minors, gpa, encumbrances, access, inam,
+    kiadb and acquisition. A reference's applicability and note still need checking.
+    """
+    return lookup(topic, event_date, jurisdiction)
 
 
 @evidence_tools.tool

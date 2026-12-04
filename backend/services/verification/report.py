@@ -24,10 +24,12 @@ from backend.prompts.loader import load_prompt
 from backend.schemas.due_diligence import (
     DueDiligenceReport,
     Opinion,
+    ReportAuthority,
     ReportFinding,
     RequiredDocument,
     WrittenReport,
 )
+from backend.services.verification.authorities import AUTHORITIES
 from backend.services.verification.case_file import (
     SECTIONS,
     CaseFile,
@@ -385,6 +387,16 @@ def report_findings(case: CaseFile) -> list[ReportFinding]:
                 for citation in concern.citations
                 if citation.doc_id in case.documents
             )),
+            authorities=[
+                ReportAuthority(
+                    id=authority.id,
+                    title=authority.title,
+                    provision=authority.provision,
+                    url=authority.url,
+                )
+                for item in dict.fromkeys(concern.authority_ids)
+                if (authority := AUTHORITIES.get(item)) is not None
+            ],
         )
         for subject, concerns in records
         for concern in concerns

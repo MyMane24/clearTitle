@@ -1,21 +1,7 @@
 # Skill: Power of attorney and capacity
 
-Load when a party signs through a power of attorney, or as a director, partner, trustee or other representative.
+Use when an attorney, director, partner, trustee or other representative signs.
 
-## Checks
-- For a company, firm or trust: the resolution or constitution authorising the signatory.
-- The principal, not the attorney, held title.
-- Separate an attorney's power to execute a later conveyance from the conveyance
-  itself. Compare the principal's title, permitted acts, registration where required, exact parcel, dates and
-  endorsements against the executed deed. Investigate death, revocation,
-  expiry and any evidenced exception before treating authority as continuing
-  or expired.
-- For an institutional transfer, check the chain into the entity, signatory's
-  authority, and any scheme-specific consent or restrictions. A company or
-  society record identifying an officer alone does not authorise this sale.
-
-## Missing documents (list each one that is not uploaded)
-The power of attorney, board resolution, partnership or trust deed.
-
-## Conflicting identity or authority
-Compare the supplied certified copy and uploaded instrument by principal, representative, date, registration reference and parcel. Cite the discrepancy and identify the official record that could resolve it. Use corroborating details to reconcile Kannada and English name variants. Describe unexplained differences without alleging forgery from a mismatch alone.
+- **Authority.** Verify the principal's title or the chain into the entity, then the operative power, board resolution, partnership or trust deed, and any scheme consent or restriction. An officer listing establishes position only. Match parcel, permitted acts, dates, authentication/registration and endorsements. Check authority for execution, presentation and receipt of consideration independently.
+- **Status at execution.** Check expiry, revocation, death and any claimed continuing interest. The power may authorize a conveyance. The conveyance establishes the transfer.
+- **Record or request.** Compare certified and uploaded copies by principal, representative, date, reference and parcel. Corroborate Kannada/English name variants. Cite discrepancies without inferring forgery. Request the operative power, amendment, revocation, resolution or constitutive deed that addresses the gap.
