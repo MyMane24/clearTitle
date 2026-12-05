@@ -132,6 +132,15 @@ def test_verified_amendments_are_date_bound_and_keep_open_court_research_visible
     assert planning["references"][0]["id"] == "planning-outside-lpa-2025-v1"
 
 
+@pytest.mark.parametrize("topic,count", [("cross_border", 1), ("corporate", 2), ("waterbody", 2)])
+def test_new_topics_expose_source_leads_without_claiming_applicability(topic, count):
+    result = tools.lookup_authority(topic, date(2026, 12, 5))
+    assert result["status"] == "unresolved"
+    assert len(result["research_leads"]) == count
+    assert all(lead["provision"] and lead["applicability"] for lead in result["research_leads"])
+    assert all("id" not in lead for lead in result["research_leads"])
+
+
 def test_recorded_finding_keeps_legal_authority_and_document_citation():
     ctx, _ = make_ctx()
     concern = cf.Concern(

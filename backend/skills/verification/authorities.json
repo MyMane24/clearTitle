@@ -1,5 +1,65 @@
 [
   {
+    "id": "fema-ndi-property-source-v1",
+    "topic": "cross_border",
+    "title": "Foreign Exchange Management (Non-debt Instruments) Rules, 2019",
+    "provision": "Chapter IX, acquisition and transfer of immovable property",
+    "url": "https://egazette.gov.in/WriteReadData/2019/213332.pdf",
+    "jurisdiction": "Karnataka",
+    "effective_from": null,
+    "reviewed_through": "2026-12-05",
+    "applicability": "Research lead requiring event-date and case-specific verification",
+    "note": "Check the transaction-date rule and amendments for the party's status, acquisition mode and land class."
+  },
+  {
+    "id": "ibc-property-source-v1",
+    "topic": "corporate",
+    "title": "Insolvency and Bankruptcy Code, 2016 and subsequent amendments",
+    "provision": "sections 14, 17, 31, 33 and 35",
+    "url": "https://ibbi.gov.in/legal-framework/act",
+    "jurisdiction": "Karnataka",
+    "effective_from": null,
+    "reviewed_through": "2026-12-05",
+    "applicability": "Research lead requiring event-date and case-specific verification",
+    "note": "Check commencement and applicable version, then the operative order, asset schedule and authority at execution."
+  },
+  {
+    "id": "companies-charge-source-v1",
+    "topic": "corporate",
+    "title": "Companies Act, 2013",
+    "provision": "sections 77 and 82",
+    "url": "https://www.indiacode.nic.in/bitstream/123456789/2114/5/A2013-18.pdf",
+    "jurisdiction": "Karnataka",
+    "effective_from": null,
+    "reviewed_through": "2026-12-05",
+    "applicability": "Research lead requiring event-date and case-specific verification",
+    "note": "Check applicable company charge filing and satisfaction requirements against the underlying security and release."
+  },
+  {
+    "id": "karnataka-tanks-source-v1",
+    "topic": "waterbody",
+    "title": "Karnataka Tank Conservation and Development Authority Act, 2014",
+    "provision": "tank definitions and protection framework",
+    "url": "https://www.indiacode.nic.in/bitstream/123456789/7904/1/32_of_2014_%28e%29.pdf",
+    "jurisdiction": "Karnataka",
+    "effective_from": null,
+    "reviewed_through": "2026-12-05",
+    "applicability": "Research lead requiring event-date and case-specific verification",
+    "note": "Check the current amended text and the notified footprint. Obtain applicable zoning and survey evidence separately."
+  },
+  {
+    "id": "mantri-buffer-source-v1",
+    "topic": "waterbody",
+    "title": "Mantri Techzone Pvt. Ltd. v. Forward Foundation",
+    "provision": "judgment of 5 March 2019",
+    "url": "https://api.sci.gov.in/supremecourt/2016/16740/16740_2016_Judgement_05-Mar-2019.pdf",
+    "jurisdiction": "Karnataka",
+    "effective_from": null,
+    "reviewed_through": "2026-12-05",
+    "applicability": "Research lead requiring event-date and case-specific verification",
+    "note": "Check the operative directions against the applicable master plan, local classification and subsequent orders. Avoid treating distances discussed in the case as universal."
+  },
+  {
     "id": "sarfaesi-sale-source-v1",
     "topic": "encumbrances",
     "title": "SARFAESI Act, 2002 and Security Interest (Enforcement) Rules, 2002",

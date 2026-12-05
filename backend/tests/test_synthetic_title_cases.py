@@ -63,7 +63,7 @@ def test_runtime_prompts_and_legal_authority_reach_the_report(monkeypatch):
     }
     observed = set()
     playbooks = sorted(skills.SKILLS_DIR.glob("*/skill.md"))
-    assert len(playbooks) == 14
+    assert len(playbooks) == 17
 
     def monitor(role, respond):
         def checked_response(messages, info):

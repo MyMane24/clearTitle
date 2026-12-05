@@ -42,7 +42,7 @@ def lookup(topic: str, event_date: date, jurisdiction: str) -> dict:
         and item.effective_from <= event_date <= item.reviewed_through
     ]
     leads = [
-        {"title": item.title, "url": item.url, "note": item.note}
+        item.model_dump(include={"title", "provision", "url", "applicability", "note"})
         for item in scoped
         if item.effective_from is None or not matches
     ]

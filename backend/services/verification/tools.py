@@ -700,7 +700,8 @@ def lookup_authority(topic: str, event_date: date, jurisdiction: str = "Karnatak
     Topics include deeds, registration, stamp, revenue, planning, bengaluru_transition,
     apartments, rera, succession, partition, minors, gpa, encumbrances, access, inam,
     kiadb and acquisition. Also use conversion, ptcl, land_reforms, waqf, forest or
-    possession or benami for targeted checks. Check applicability and note. Research leads
+    possession, benami, cross_border, corporate or waterbody for targeted checks.
+    Check applicability and note. Research leads
     identify sources to check and cannot be cited as reviewed authority IDs.
     """
     return lookup(topic, event_date, jurisdiction)
