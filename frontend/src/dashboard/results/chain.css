@@ -25,6 +25,8 @@
   --cr-neutral: #57534e;
   --cr-body: 'Inter', 'Segoe UI', system-ui, sans-serif;
   --cr-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --cr-graph-green-paper: #edf6f1;
+  --cr-graph-green-line: #aac9ba;
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px;
   --space-md: 16px; --space-lg: 24px; --space-xl: 32px; --space-2xl: 48px; --space-3xl: 64px;
   --cr-date-col: 96px;
@@ -264,3 +266,116 @@
 .cr-preview-actions a:focus-visible, .cr-evidence-preview button:focus-visible { outline: 2px solid var(--pdf-accent); outline-offset: 2px; }
 .cr-evidence-preview iframe { width: 100%; height: 100%; min-height: 0; border: 0; }
 .cr-evidence-preview > p { padding: 20px; color: var(--pdf-muted); }
+
+/* Hallmark ownership overview. The connected ownership record leads the screen. */
+.cr-graph-dialog {
+  box-sizing: border-box;
+  margin: auto;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: var(--space-md);
+  background: var(--cr-paper);
+  color: var(--cr-ink);
+  border: 0;
+  font-family: var(--cr-body);
+  overflow: clip;
+}
+.cr-graph-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--space-sm); }
+.cr-graph-header {
+  justify-self: start;
+}
+.cr-graph-header .cr-graph-open { background: transparent; }
+.cr-graph-dialog::backdrop { background: color-mix(in srgb, var(--cr-ink) 48%, transparent); }
+.cr-graph-open, .cr-graph-transfer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  background: var(--cr-paper-2);
+  color: var(--cr-ink);
+  border: 1px solid var(--cr-line);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cr-graph-open:hover, .cr-graph-transfer:hover { background: var(--cr-paper-3); }
+.cr-graph-open:focus-visible, .cr-graph-transfer:focus-visible {
+  outline: 2px solid var(--cr-focus);
+  outline-offset: 2px;
+}
+.cr-graph-canvas {
+  display: grid;
+  min-height: 0;
+  overflow: clip;
+  background: transparent;
+}
+.cr-graph-canvas > svg { display: block; width: 100%; height: 100%; min-height: 0; }
+.cr-graph-edge { color: var(--cr-good); }
+.cr-graph-edge-gap { color: var(--cr-warn); }
+.cr-graph-arrow, .cr-graph-hit { fill: none; }
+.cr-graph-arrow { stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cr-graph-label-leader { fill: none; stroke: var(--cr-line); stroke-width: 1; }
+.cr-graph-arrowhead { fill: var(--cr-good); }
+.cr-graph-arrowhead-gap { fill: none; stroke: var(--cr-warn); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cr-graph-edge-gap .cr-graph-arrow { stroke-dasharray: 5 4; }
+.cr-graph-hit { stroke: transparent; stroke-width: 18; cursor: pointer; }
+.cr-graph-edge foreignObject { pointer-events: none; }
+.cr-graph-edge .cr-graph-transfer { pointer-events: auto; }
+.cr-graph-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  max-width: calc(100% - var(--space-xs));
+  margin: var(--space-2xs) auto;
+  padding: var(--space-2xs) var(--space-xs);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--cr-line);
+}
+.cr-graph-edge-gap .cr-graph-transfer { border-bottom: 1px dashed var(--cr-warn); }
+.cr-graph-edge:has(.cr-graph-transfer:focus-visible, .cr-graph-transfer:hover, .cr-graph-hit:hover) .cr-graph-arrow {
+  stroke-width: 3;
+}
+.cr-graph-transfer > span { display: flex; gap: var(--space-2xs); align-items: center; overflow-wrap: anywhere; }
+.cr-graph-transfer > span > svg { flex-shrink: 0; color: var(--cr-good); }
+.cr-graph-edge-gap .cr-graph-transfer > span > svg { color: var(--cr-warn); }
+.cr-graph-transfer small { color: var(--cr-soft); font-size: 12px; line-height: 1.25; }
+.cr-graph-edge-gap .cr-graph-transfer small { color: var(--cr-warn); }
+.cr-graph-party {
+  box-sizing: border-box;
+  height: 100%;
+  align-content: center;
+  display: grid;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  text-align: center;
+  gap: var(--space-2xs);
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cr-graph-names { box-sizing: border-box; width: 100%; margin: 0; padding: 0 var(--space-2xs); list-style: none; }
+.cr-graph-names li + li { margin-top: var(--space-xs); }
+.cr-graph-avatar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--cr-good);
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--cr-line);
+}
+.cr-graph-party-current .cr-graph-avatar {
+  background: var(--cr-graph-green-paper);
+  border-color: var(--cr-graph-green-line);
+  outline: 1px solid var(--cr-graph-green-line);
+  outline-offset: var(--space-3xs);
+}
+.cr-graph-party small { color: var(--cr-good); font-size: 11px; }

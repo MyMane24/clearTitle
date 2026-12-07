@@ -41,11 +41,11 @@ const SEVERITY: Record<string, { badge: string; tone: string }> = {
 };
 
 /** The title chain as a vertical timeline, earliest first; each transfer opens for its record. */
-export function ChainTimeline({ links, label = plain }: { links: TimelineLink[]; label?: Label }) {
+export function ChainTimeline({ links, label = plain, idPrefix }: { links: TimelineLink[]; label?: Label; idPrefix?: string }) {
   if (!links.length) return <p className="cr-muted">The title chain is not available yet.</p>;
   return (
     <ol className="cr-timeline">
-      {links.map(link => {
+      {links.map((link, index) => {
         const t = link.transaction;
         const record = link.record;
         const verdict = record?.result ? VERDICT[record.result] : undefined;
@@ -58,7 +58,7 @@ export function ChainTimeline({ links, label = plain }: { links: TimelineLink[];
             {broken && (
               <div className="cr-break"><AlertTriangle size={13} /> Break in the chain: {label(record!.connects!.note)}</div>
             )}
-            <details className="cr-link">
+            <details className="cr-link" id={idPrefix ? `${idPrefix}-${index}` : undefined}>
               <summary>
                 <span className="cr-link-date">
                   <b><span className="cr-tl-dot" aria-hidden="true" />{year}</b>

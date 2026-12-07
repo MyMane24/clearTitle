@@ -6,6 +6,7 @@ import {
 import { API, type CaseResults as CaseResultsData, type SectionName, type VerificationEvent, type VerificationState } from '../../api/backend';
 import { LiveFeed } from '../verification/LiveFeed';
 import { ChainTimeline, timelineLinks } from './ChainTimeline';
+import { OwnershipGraph } from './OwnershipGraph';
 import { SECTION_LABEL, humanizeType, refLabeller } from './labels';
 import { Opinion, Section, TitleReport, opinionLabel, opinionTone } from './ReportView';
 import { useVerification } from './useVerification';
@@ -209,6 +210,18 @@ function ChainPage({ results, state, onOpenPdf }: CaseResultsViewProps) {
   const identity = identityDetails(results);
   const label = refLabeller(caseFile);
   const links = timelineLinks(caseFile?.transfers, results.agent?.title_chain);
+  const timelineId = React.useId();
+  function openTransfer(index: number, related: number[] = []) {
+    for (const other of related) {
+      const entry = document.getElementById(`${timelineId}-${other}`);
+      if (entry instanceof HTMLDetailsElement) entry.open = true;
+    }
+    const details = document.getElementById(`${timelineId}-${index}`);
+    if (!(details instanceof HTMLDetailsElement)) return;
+    details.open = true;
+    details.querySelector('summary')?.focus({ preventScroll: true });
+    details.scrollIntoView({ block: 'start' });
+  }
   return (
     <>
       {identity.length > 0 && (
@@ -225,7 +238,8 @@ function ChainPage({ results, state, onOpenPdf }: CaseResultsViewProps) {
         aside={links.length ? `${links.length} ${links.length === 1 ? 'transfer' : 'transfers'}` : undefined}
         note={links.length ? `Earliest transfer first. Open a transfer to see its details${caseFile ? ' and verdict' : ''}.` : undefined}
       >
-        <ChainTimeline links={links} label={label} />
+        {links.length > 0 && <OwnershipGraph links={links} holders={report?.title_holders} onTransfer={openTransfer} />}
+        <ChainTimeline links={links} label={label} idPrefix={timelineId} />
       </Section>
 
       {caseFile && <PropertyToday caseFile={caseFile} label={label} />}

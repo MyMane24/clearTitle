@@ -7,7 +7,112 @@ import { LiveFeed } from '../verification/LiveFeed';
 import { CaseResultsView } from './CaseResults';
 import { ChainTimeline, timelineLinks } from './ChainTimeline';
 import { documentErrorMessage, humanizeType, dayMonth, pipelineErrors, refLabeller } from './labels';
+import { graphEntries, ownershipLayout } from './OwnershipGraph';
 import { shouldPoll } from './useVerification';
+
+test('connected joint sellers reuse the prior purchase despite one-letter middle-name variants', () => {
+  const buyers = ['Kiran Basavant Yallurkar', 'Shatavaji Bharma Ghugretkar'];
+  const sale = { transaction_type: 'Sale',
+    transferors: ['Shri. KIRAN S/O BASAWANT YALLURKAR', 'Shri. SHATAVAJI S/O BHARAMA GHUGRETKAR'],
+    transferees: ['C', 'D'] };
+  const links = [
+    { id: '1', transaction: { transaction_type: 'Sale', transferors: ['A'], transferees: buyers } },
+    { id: '2', transaction: sale,
+      record: { id: '2', origin: 'phase_a' as const, connects: { ok: true, note: '' },
+        transaction: sale, documents: [], concerns: [], result: null, before_root: false },
+    },
+  ];
+  const { transfers } = ownershipLayout(links);
+  assert.deepEqual(transfers[1].sources, transfers[0].targets);
+  links[1].record!.connects.ok = false;
+  assert.notEqual(ownershipLayout(links).transfers[1].sources[0].names[0], buyers[0]);
+});
+
+test('ownership graph preserves both partition branches and follows the correct seller', () => {
+  const links = [
+    { transaction_type: 'sale', transferors: ['A'], transferees: ['B'] },
+    { transaction_type: 'partition', transferors: ['B'], transferees: ['C', 'D'] },
+    { transaction_type: 'sale', transferors: ['D'], transferees: ['E'] },
+    { transaction_type: 'gift', transferors: ['E'], transferees: ['F'] },
+  ].map((transaction, index) => ({ id: String(index), transaction }));
+  const { transfers } = ownershipLayout(links);
+  assert.equal(transfers[1].sources[0], transfers[0].targets[0]);
+  assert.deepEqual(transfers[1].targets.map(party => party.name), ['C', 'D']);
+  assert.equal(transfers[2].sources[0], transfers[1].targets[1]);
+  assert.equal(transfers[3].sources[0], transfers[2].targets[0]);
+});
+
+test('the partition recital shows both sisters’ allotments and the sale follows the southern half', () => {
+  const meena = 'Smt. Meena w/o Prakash Kulkarni';
+  const sharmila = 'Smt. Sharmila w/o Vinod Dixit';
+  const links = [
+    { transaction_type: 'Succession', transferors: ['Vijayabai'], transferees: [meena, sharmila] },
+    { transaction_type: 'Partition', transferors: [meena, sharmila], transferees: [meena],
+      summary_points: ['The southern half measuring 4 Gunthas 02 Anas was allotted to Meena, while the northern half was allotted to Sharmila.'] },
+    { transaction_type: 'Sale', transferors: [meena], transferees: ['Buyer'] },
+  ].map((transaction, index) => ({ id: String(index), transaction }));
+  const { transfers } = ownershipLayout(links);
+  assert.deepEqual(transfers[0].targets[0].names, [meena, sharmila]);
+  assert.deepEqual(transfers[1].targets.map(node => [node.name, node.allotment]), [
+    [meena, 'Southern half'], [sharmila, 'Northern half'],
+  ]);
+  assert.equal(transfers[2].sources[0], transfers[1].targets[0]);
+});
+
+test('one ownership graph preserves nine transfers and all eight joint buyers', () => {
+  const parties: string[] = Array.from({ length: 8 }, (_, i) => `Buyer ${i + 1}`);
+  const links = Array.from({ length: 9 }, (_, i) => ({
+    id: String(i),
+    transaction: {
+      transaction_type: 'Sale',
+      transferors: [i === 7 ? parties[0] : `Party ${i}`],
+      transferees: i === 6 ? parties : [`Party ${i + 1}`],
+    },
+  }));
+  const { transfers } = ownershipLayout(links);
+  assert.equal(transfers.length, 9);
+  assert.equal(transfers[6].targets.length, 1);
+  assert.deepEqual(transfers[6].targets[0].names, parties);
+  assert.equal(transfers[7].sources[0], transfers[6].targets[0]);
+});
+
+test('a partition allottee and later seller with a relationship-marker spelling share one node', () => {
+  const name = 'Shri. Person S/o. Parent Family';
+  const links = [
+    { transaction_type: 'Sale', transferors: ['A'], transferees: ['B', name, 'C'] },
+    { transaction_type: 'Partition', transferors: ['B', name, 'C'], transferees: [name] },
+    { transaction_type: 'Sale', transferors: ['Shri. Person Parent Family'], transferees: ['D'] },
+  ].map((transaction, index) => ({ id: String(index), transaction }));
+  const { parties, transfers } = ownershipLayout(links);
+  const allottee = transfers[1].targets[0];
+  assert.ok(transfers[0].targets[0].names.includes(name));
+  assert.equal(transfers[1].sources[0], transfers[0].targets[0]);
+  assert.equal(allottee, transfers[2].sources[0]);
+  assert.equal(parties.filter(party => party.name.includes('Person')).length, 1);
+  assert.ok(allottee.x > transfers[1].sources[0].x);
+});
+
+test('a uniquely matching recorded alias continues from the existing node', () => {
+  const links = [
+    { transaction_type: 'Partition', transferors: ['Earlier owner'], transferees: ['Smt. Example w/o Parent Family'] },
+    { transaction_type: 'Sale', transferors: ['Mrs. Example Parent Other (also signed/registered as Mrs. Example P. Family)'], transferees: ['Buyer'] },
+  ].map((transaction, index) => ({ id: String(index), transaction }));
+  const { transfers } = ownershipLayout(links);
+  assert.equal(transfers[0].targets[0], transfers[1].sources[0]);
+  assert.equal(transfers[1].sources[0].alias, true);
+});
+
+test('two reports of the same will share an arrow and keep both timeline targets', () => {
+  const transaction = {
+    transaction_type: 'Succession', transferors: ['A'], transferees: ['B'],
+    source_refs: [{ doc_id: 'deed', filename: 'deed.pdf' }],
+    summary_points: ['The deed recites the Will dated 26-11-1996.'],
+  };
+  const dated = { id: 'dated', transaction: { ...transaction, executed_date: '26-11-1996' } };
+  const undated = { id: 'undated', transaction };
+  const independent = { id: 'other', transaction: { ...transaction, executed_date: '01-01-2000' } };
+  assert.deepEqual(graphEntries([dated, undated, independent]).map(entry => entry.indices), [[0, 1], [2]]);
+});
 
 const RESULTS: CaseResults = {
   case: { case_id: 'C1', status: 'complete', total_docs: 2, completed_docs: 2, failed_docs: 0 },
