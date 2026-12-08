@@ -580,3 +580,18 @@ test('after a run, the report page shows no agent steps', () => {
   const html = render(STATE);
   assert.doesNotMatch(html, /Agent steps|vf-feed/);
 });
+test('unverified seller authority connects the previous buyers to the firm as a separate relationship', () => {
+  const sale = { transaction_type: 'Sale', transferors: ['Developer LLP'], transferees: ['Buyer'] };
+  const links = [
+    { id: '1', transaction: { ...sale, transferors: ['Root'], transferees: ['Owner A', 'Owner B'] } },
+    { id: '2', transaction: sale, record: { id: '2', origin: 'phase_a' as const, transaction: sale,
+      connects: { ok: true, note: '' }, result: null, before_root: false, concerns: [],
+      documents: [{ name: 'landowner power of attorney', status: 'missing' as const, proves: 'Authority to sell' }] } },
+  ];
+  const [purchase, resale] = ownershipLayout(links).transfers;
+  assert.deepEqual(resale.continuity?.sources, purchase.targets);
+  assert.deepEqual(resale.continuity?.targets, resale.sources);
+  assert.equal(resale.continuity?.label, 'Authority unverified');
+  assert.equal(resale.status, 'Evidence missing');
+  assert.equal(purchase.continuity, undefined);
+});
