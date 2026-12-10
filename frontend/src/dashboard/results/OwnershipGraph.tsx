@@ -1,19 +1,22 @@
 import React from 'react';
 import {
-  AlertTriangle, ArrowLeft, ArrowLeftRight, BadgeIndianRupee, Building2, CheckCircle2,
+  AlertTriangle, ArrowLeft, ArrowLeftRight, BadgeIndianRupee, Building2, Check,
   ChevronDown, ChevronUp, FileSignature, Gavel, Gift, KeyRound, Landmark, ListTree,
-  Minus, Plus, RotateCcw, ScrollText, Split, Unlock, UserRound, UsersRound,
+  Minus, Plus, RotateCcw, ScrollText, Sparkles, Split, Unlock, UserRound, UsersRound,
 } from 'lucide-react';
 import type { TimelineLink } from './ChainTimeline';
 import { humanizeType, yearOf } from './labels';
 
-const CARD_WIDTH = 252;
-const EDGE_GAP = 176;
-const COL_STEP = CARD_WIDTH + EDGE_GAP;
-const PAD_X = 56;
-const PAD_Y = 40;
-const NODE_GAP_Y = 20;
-const INTER_ROW_GAP = 104;
+const NODE_WIDTH = 220;
+const AVATAR_SIZE = 64;
+const AVATAR_R = AVATAR_SIZE / 2;
+const EDGE_GAP = 212;
+const COL_STEP = NODE_WIDTH + EDGE_GAP;
+const PAD_X = 90;
+const PAD_Y = 52;
+const NODE_GAP_Y = 26;
+const INTER_ROW_GAP = 108;
+const MAX_COLLAPSED_NAMES = 3;
 
 export const partyKey = (name: string) => name.normalize('NFC').toLowerCase()
   .replace(/^\s*(?:shri|sri|smt|sou|mr|mrs|ms|kumari|late|dr|m\s*\/\s*s)\.?\s+/i, '')
@@ -35,6 +38,16 @@ function splitParenthetical(name: string): { main: string; note?: string } {
   const match = base.match(/^(.+?)\s*\(([^()]{4,})\)\s*$/);
   if (!match) return { main: base };
   return { main: match[1].trim(), note: match[2].trim() };
+}
+
+/** Deterministic warm editorial tone index (0..5) so each person is visually distinct. */
+function toneIndex(name: string): number {
+  const key = partyKey(name);
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash) % 6;
 }
 
 function editDistanceAtMostOne(a: string, b: string): boolean {
@@ -78,7 +91,6 @@ function initialMatch(left: string, right: string): boolean {
   );
 }
 
-/** Matches `Prashant Dinanath Revankar` with `Prashant Revankar` (dropped middle/father's name). */
 function droppedMiddleMatch(left: string, right: string): boolean {
   const a = left.split(' ');
   const b = right.split(' ');
@@ -88,7 +100,6 @@ function droppedMiddleMatch(left: string, right: string): boolean {
   return short[0] === long[0] && short[1] === long.at(-1);
 }
 
-/** Matches minor OCR/spelling differences on connected transfers (e.g. Basavant/Basawant, Shatavaji/Shatavji). */
 function fuzzyNameMatch(left: string, right: string): boolean {
   const a = left.split(' ');
   const b = right.split(' ');
@@ -253,23 +264,23 @@ function entityKind(name: string): 'authority' | 'company' | 'person' {
   return 'person';
 }
 
-const MAX_COLLAPSED_NAMES = 3;
-
-function estimateCardHeight(party: PartyNode, isCurrent: boolean, expanded: boolean): number {
+function estimateCaptionHeight(party: PartyNode, isCurrent: boolean, expanded: boolean): number {
   const displayNames = party.names.map(v => splitParenthetical(v).main);
-  const joint = displayNames.length > 1;
   const shown = expanded ? displayNames : displayNames.slice(0, MAX_COLLAPSED_NAMES);
   const hasToggle = displayNames.length > MAX_COLLAPSED_NAMES;
   const hasNote = displayNames.length === 1 && Boolean(splitParenthetical(party.names[0]).note);
-  const headerH = joint || isCurrent || entityKind(party.name) !== 'person' || party.isPlaceholder ? 22 : 0;
-  const lineChars = 22;
+  const lineChars = 23;
   const nameLines = shown.reduce((sum, text) => sum + Math.max(1, Math.ceil(text.length / lineChars)), 0);
-  const nameGap = Math.max(0, shown.length - 1) * 4;
+  const nameGap = Math.max(0, shown.length - 1) * 3;
   const noteH = hasNote ? 18 : 0;
   const toggleH = hasToggle ? 24 : 0;
-  const tagCount = (party.allotment ? 1 : 0) + (party.alias ? 1 : 0) + (party.isSideBranch ? 1 : 0);
-  const tagsH = tagCount > 0 ? 24 : 0;
-  return Math.max(82, 28 + headerH + nameLines * 20 + nameGap + noteH + toggleH + tagsH);
+  const hasMeta = isCurrent || Boolean(party.allotment) || party.alias || party.isSideBranch || party.isPlaceholder;
+  const metaH = hasMeta ? 24 : 0;
+  return 12 + nameLines * 19 + nameGap + noteH + toggleH + metaH + 8;
+}
+
+function estimateNodeHeight(party: PartyNode, isCurrent: boolean, expanded: boolean): number {
+  return AVATAR_SIZE + estimateCaptionHeight(party, isCurrent, expanded);
 }
 
 function mergeDuplicateLinks(a: TimelineLink, b: TimelineLink): TimelineLink {
@@ -374,8 +385,8 @@ export function ownershipLayout(links: TimelineLink[], holders: string[] = []) {
       col,
       x: 0,
       y: 0,
-      width: CARD_WIDTH,
-      height: 86,
+      width: NODE_WIDTH,
+      height: 116,
       name: clean[0] || 'Earlier owner',
       names: clean.length ? clean : ['Earlier owner'],
       alias: false,
@@ -608,7 +619,6 @@ export function ownershipLayout(links: TimelineLink[], holders: string[] = []) {
     return { sources, targets, x: 0, y: 0, status, defective, continuity };
   });
 
-  // Identify side-branches (sibling shares that do not continue and are not current owners)
   const outgoingCount = new Map<PartyNode, number>();
   const registerEdge = (src: PartyNode[], dst: PartyNode[]) => {
     for (const s of src) outgoingCount.set(s, (outgoingCount.get(s) || 0) + dst.length);
@@ -627,7 +637,7 @@ export function ownershipLayout(links: TimelineLink[], holders: string[] = []) {
     }));
     const hasOutgoing = (outgoingCount.get(party) || 0) > 0;
     party.isSideBranch = !hasOutgoing && !isCurrent && party.col < maxColUsed;
-    party.height = estimateCardHeight(party, isCurrent, false);
+    party.height = estimateNodeHeight(party, isCurrent, false);
     columns[party.col].push(party);
   }
 
@@ -643,7 +653,6 @@ export function ownershipLayout(links: TimelineLink[], holders: string[] = []) {
     }
   }
 
-  // Default 1D horizontal coordinates (used by unit tests & single-row layout)
   const colHeights = columns.map(col =>
     col.reduce((sum, n) => sum + n.height, 0) + Math.max(0, col.length - 1) * NODE_GAP_Y,
   );
@@ -653,19 +662,19 @@ export function ownershipLayout(links: TimelineLink[], holders: string[] = []) {
 
   for (let c = 0; c < totalCols; c++) {
     const colNodes = columns[c];
-    const x = PAD_X + c * COL_STEP + CARD_WIDTH / 2;
+    const x = PAD_X + c * COL_STEP + NODE_WIDTH / 2;
     const totalH = colHeights[c];
     let top = centerY - totalH / 2;
     for (const node of colNodes) {
       node.x = x;
-      node.y = top + node.height / 2;
+      node.y = top + AVATAR_R;
       top += node.height + NODE_GAP_Y;
     }
   }
 
   const positionHub = (src: PartyNode[], dst: PartyNode[]) => {
-    const maxSrcX = Math.max(...src.map(n => n.x + n.width / 2));
-    const minDstX = Math.min(...dst.map(n => n.x - n.width / 2));
+    const maxSrcX = Math.max(...src.map(n => n.x + AVATAR_R));
+    const minDstX = Math.min(...dst.map(n => n.x - AVATAR_R));
     const avgSrcY = src.reduce((sum, n) => sum + n.y, 0) / src.length;
     const avgDstY = dst.reduce((sum, n) => sum + n.y, 0) / dst.length;
     return { x: (maxSrcX + minDstX) / 2, y: (avgSrcY + avgDstY) / 2 };
@@ -682,13 +691,14 @@ export function ownershipLayout(links: TimelineLink[], holders: string[] = []) {
     }
   }
 
-  const width = PAD_X * 2 + Math.max(0, totalCols - 1) * COL_STEP + CARD_WIDTH;
+  const width = PAD_X * 2 + Math.max(0, totalCols - 1) * COL_STEP + NODE_WIDTH;
   return { parties, transfers, latest, columns, totalCols, width, height: canvasHeight };
 }
 
 type PlacedNode = {
   x: number;
-  y: number;
+  avatarY: number;
+  top: number;
   width: number;
   height: number;
   row: number;
@@ -697,7 +707,11 @@ type PlacedNode = {
   isBottomInSlot: boolean;
 };
 
-function roundedPolyline(points: [number, number][], radius = 14): string {
+type InspectorInfo =
+  | { type: 'party'; title: string; subtitle: string; detail?: string; badge?: string }
+  | { type: 'transfer'; title: string; subtitle: string; detail?: string; isWarn?: boolean };
+
+function roundedPolyline(points: [number, number][], radius = 18): string {
   const clean = points.filter((p, i) => i === 0 || Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) > 0.5);
   if (clean.length < 2) return '';
   let d = `M ${clean[0][0]} ${clean[0][1]}`;
@@ -720,7 +734,7 @@ function roundedPolyline(points: [number, number][], radius = 14): string {
 }
 
 function cubicPath(x1: number, y1: number, x2: number, y2: number): string {
-  const dx = Math.max(36, (x2 - x1) * 0.5);
+  const dx = Math.max(44, (x2 - x1) * 0.46);
   return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 }
 
@@ -775,9 +789,12 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
   const holderNames = React.useMemo(() => new Set(holders.map(partyKey)), [holders]);
 
   const canvasRef = React.useRef<HTMLDivElement>(null);
-  const [viewportWidth, setViewportWidth] = React.useState(1240);
+  const [viewportWidth, setViewportWidth] = React.useState(1280);
   const [zoom, setZoom] = React.useState(1);
   const [expandedCards, setExpandedCards] = React.useState<Set<string>>(() => new Set());
+  const [hoveredNodeId, setHoveredNodeId] = React.useState<string | null>(null);
+  const [hoveredEdgeKey, setHoveredEdgeKey] = React.useState<string | null>(null);
+  const [inspector, setInspector] = React.useState<InspectorInfo | null>(null);
   const [dragging, setDragging] = React.useState(false);
   const dragOrigin = React.useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number } | null>(null);
 
@@ -802,82 +819,113 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
     });
   };
 
-  // Wrap into clean left-to-right tiers (rows) that fit comfortably at 100% scale!
+  const focus = React.useMemo(() => {
+    if (!hoveredNodeId && !hoveredEdgeKey) return null;
+    const activeNodes = new Set<string>();
+    const activeEdges = new Set<string>();
+    if (hoveredNodeId) activeNodes.add(hoveredNodeId);
+
+    base.transfers.forEach((transfer, index) => {
+      const { link } = entries[index];
+      const gapKey = `${link.id}-gap`;
+      const txKey = `${link.id}-tx`;
+
+      if (transfer.continuity) {
+        const srcIds = transfer.continuity.sources.map(n => n.id);
+        const dstIds = transfer.continuity.targets.map(n => n.id);
+        if (hoveredEdgeKey === gapKey || (hoveredNodeId && (srcIds.includes(hoveredNodeId) || dstIds.includes(hoveredNodeId)))) {
+          activeEdges.add(gapKey);
+          srcIds.forEach(id => activeNodes.add(id));
+          dstIds.forEach(id => activeNodes.add(id));
+        }
+      }
+
+      const srcIds = transfer.sources.map(n => n.id);
+      const dstIds = transfer.targets.map(n => n.id);
+      if (hoveredEdgeKey === txKey || (hoveredNodeId && (srcIds.includes(hoveredNodeId) || dstIds.includes(hoveredNodeId)))) {
+        activeEdges.add(txKey);
+        srcIds.forEach(id => activeNodes.add(id));
+        dstIds.forEach(id => activeNodes.add(id));
+      }
+    });
+
+    return { activeNodes, activeEdges };
+  }, [hoveredNodeId, hoveredEdgeKey, base.transfers, entries]);
+
   const colsPerRow = React.useMemo(() => {
     const maxFitting = Math.max(1, Math.floor((viewportWidth - PAD_X * 2 + EDGE_GAP) / COL_STEP));
     if (base.totalCols <= 4 && maxFitting >= base.totalCols) return base.totalCols;
     return Math.min(base.totalCols, Math.max(1, Math.min(3, maxFitting)));
   }, [viewportWidth, base.totalCols]);
 
-  // Compute wrapped 2D coordinates (every row flows strictly left -> right!)
   const wrapped = React.useMemo(() => {
     const placed = new Map<PartyNode, PlacedNode>();
-    const rowBounds: { top: number; bottom: number; centerY: number }[] = [];
+    const rowBounds: { top: number; bottom: number; railY: number }[] = [];
     const numRows = Math.ceil(base.totalCols / colsPerRow);
     let cursorY = PAD_Y;
 
     for (let r = 0; r < numRows; r++) {
       const startCol = r * colsPerRow;
       const endCol = Math.min(base.totalCols, startCol + colsPerRow);
-      const slotHeights: number[] = [];
 
-      for (let c = startCol; c < endCol; c++) {
-        const colNodes = base.columns[c] || [];
-        const h = colNodes.reduce((sum, node) => {
+      const colData = Array.from({ length: endCol - startCol }, (_, slot) => {
+        const colNodes = base.columns[startCol + slot] || [];
+        const heights = colNodes.map(node => {
           const isCurrent = node.names.some(v => recordedNames(v).some(sp => {
             const key = partyKey(sp);
             return holderNames.has(key) && base.latest.get(key) === node;
           }));
-          return sum + estimateCardHeight(node, isCurrent, expandedCards.has(node.id));
-        }, 0) + Math.max(0, colNodes.length - 1) * NODE_GAP_Y;
-        slotHeights.push(h);
-      }
+          return estimateNodeHeight(node, isCurrent, expandedCards.has(node.id));
+        });
+        const totalH = heights.reduce((s, h) => s + h, 0) + Math.max(0, heights.length - 1) * NODE_GAP_Y;
+        const midIdx = Math.floor((colNodes.length - 1) / 2);
+        let offsetToMidAvatar = AVATAR_R;
+        for (let i = 0; i < midIdx; i++) offsetToMidAvatar += heights[i] + NODE_GAP_Y;
+        const aboveRail = offsetToMidAvatar;
+        const belowRail = totalH - offsetToMidAvatar;
+        return { colNodes, heights, aboveRail, belowRail };
+      });
 
-      const rowHeight = Math.max(110, ...slotHeights);
-      const rowCenterY = cursorY + rowHeight / 2;
-      rowBounds.push({ top: cursorY, bottom: cursorY + rowHeight, centerY: rowCenterY });
+      const maxAbove = Math.max(AVATAR_R, ...colData.map(d => d.aboveRail));
+      const maxBelow = Math.max(92, ...colData.map(d => d.belowRail));
+      const railY = cursorY + maxAbove;
+      const rowBottom = railY + maxBelow;
+      rowBounds.push({ top: cursorY, bottom: rowBottom, railY });
 
-      for (let c = startCol; c < endCol; c++) {
-        const slot = c - startCol;
-        const colNodes = base.columns[c] || [];
-        const x = PAD_X + slot * COL_STEP + CARD_WIDTH / 2;
-        const totalH = slotHeights[slot];
-        let y = rowCenterY - totalH / 2;
-        colNodes.forEach((node, idx) => {
-          const isCurrent = node.names.some(v => recordedNames(v).some(sp => {
-            const key = partyKey(sp);
-            return holderNames.has(key) && base.latest.get(key) === node;
-          }));
-          const h = estimateCardHeight(node, isCurrent, expandedCards.has(node.id));
+      colData.forEach((d, slot) => {
+        const x = PAD_X + slot * COL_STEP + NODE_WIDTH / 2;
+        let top = railY - d.aboveRail;
+        d.colNodes.forEach((node, idx) => {
+          const h = d.heights[idx];
           placed.set(node, {
             x,
-            y: y + h / 2,
-            width: CARD_WIDTH,
+            avatarY: top + AVATAR_R,
+            top,
+            width: NODE_WIDTH,
             height: h,
             row: r,
             slot,
             isTopInSlot: idx === 0,
-            isBottomInSlot: idx === colNodes.length - 1,
+            isBottomInSlot: idx === d.colNodes.length - 1,
           });
-          y += h + NODE_GAP_Y;
+          top += h + NODE_GAP_Y;
         });
-      }
+      });
 
-      cursorY += rowHeight + (r < numRows - 1 ? INTER_ROW_GAP : PAD_Y);
+      cursorY = rowBottom + (r < numRows - 1 ? INTER_ROW_GAP : PAD_Y + 48);
     }
 
     const activeCols = Math.min(base.totalCols, colsPerRow);
-    const width = PAD_X * 2 + Math.max(0, activeCols - 1) * COL_STEP + CARD_WIDTH;
+    const width = PAD_X * 2 + Math.max(0, activeCols - 1) * COL_STEP + NODE_WIDTH;
     return { placed, rowBounds, width, height: cursorY };
   }, [base, colsPerRow, expandedCards, holderNames]);
 
-  // High-level story summary for the header strip
   const summary = React.useMemo(() => {
     const years = entries
       .map(e => yearOf(e.link.transaction.executed_date || e.link.transaction.registration_date || ''))
       .filter(Boolean);
     const span = years.length >= 2 && years[0] !== years.at(-1)
-      ? `${years[0]} – ${years.at(-1)}`
+      ? `${years[0]} → ${years.at(-1)}`
       : years[0] || '';
     const gapCount = base.transfers.filter(t => Boolean(t.continuity)).length;
     const missingCount = base.transfers.filter(t => Boolean(t.status)).length;
@@ -885,7 +933,7 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
   }, [entries, base.transfers]);
 
   const adjustZoom = (delta: number) => {
-    setZoom(prev => Math.round(Math.min(1.4, Math.max(0.6, prev + delta)) * 100) / 100);
+    setZoom(prev => Math.round(Math.min(1.4, Math.max(0.65, prev + delta)) * 100) / 100);
   };
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -941,6 +989,7 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
       isDotted?: boolean;
       pillContent: React.ReactNode;
       ariaLabel: string;
+      inspectorInfo: InspectorInfo;
       onSelect: () => void;
     },
   ) => {
@@ -949,57 +998,62 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
     const srcRow = Math.max(...srcPlaced.map(p => p.row));
     const dstRow = Math.min(...dstPlaced.map(p => p.row));
     const sameRow = srcRow === dstRow;
-    const markerSuffix = options.kind === 'continuity' || options.kind === 'warn'
-      ? 'warn'
-      : options.kind;
+    const markerSuffix = options.kind === 'continuity' || options.kind === 'warn' ? 'warn' : options.kind;
+    const isDimmed = Boolean(focus && !focus.activeEdges.has(key));
+    const isSpotlight = Boolean(focus && focus.activeEdges.has(key));
+    const portOffset = AVATAR_R + 10;
 
     let paths: { d: string; head: boolean }[] = [];
     let pillX = 0;
     let pillY = 0;
-    let pillW = EDGE_GAP - 16;
+    let pillW = EDGE_GAP + 68;
 
     if (sameRow) {
-      const maxSrcRight = Math.max(...srcPlaced.map(p => p.x + p.width / 2));
-      const minDstLeft = Math.min(...dstPlaced.map(p => p.x - p.width / 2));
-      const avgSrcY = srcPlaced.reduce((s, p) => s + p.y, 0) / srcPlaced.length;
-      const avgDstY = dstPlaced.reduce((s, p) => s + p.y, 0) / dstPlaced.length;
-      pillX = (maxSrcRight + minDstLeft) / 2;
+      const avgSrcX = srcPlaced.reduce((s, p) => s + p.x, 0) / srcPlaced.length;
+      const avgDstX = dstPlaced.reduce((s, p) => s + p.x, 0) / dstPlaced.length;
+      const avgSrcY = srcPlaced.reduce((s, p) => s + p.avatarY, 0) / srcPlaced.length;
+      const avgDstY = dstPlaced.reduce((s, p) => s + p.avatarY, 0) / dstPlaced.length;
+      pillX = (avgSrcX + avgDstX) / 2;
       pillY = (avgSrcY + avgDstY) / 2;
 
       if (srcPlaced.length === 1 && dstPlaced.length === 1) {
         const s = srcPlaced[0];
         const d = dstPlaced[0];
         paths = [{
-          d: cubicPath(s.x + s.width / 2, s.y, d.x - d.width / 2 - 3, d.y),
+          d: cubicPath(s.x + portOffset, s.avatarY, d.x - portOffset - 2, d.avatarY),
           head: true,
         }];
       } else {
         for (const s of srcPlaced) {
-          paths.push({ d: cubicPath(s.x + s.width / 2, s.y, pillX, pillY), head: false });
+          paths.push({ d: cubicPath(s.x + portOffset, s.avatarY, pillX, pillY), head: false });
         }
         for (const d of dstPlaced) {
-          paths.push({ d: cubicPath(pillX, pillY, d.x - d.width / 2 - 3, d.y), head: true });
+          paths.push({ d: cubicPath(pillX, pillY, d.x - portOffset - 2, d.avatarY), head: true });
         }
       }
     } else {
-      // Cross-row step-down through the dedicated clean channel between Row `srcRow` and Row `srcRow + 1`!
       const channelY = (wrapped.rowBounds[srcRow].bottom + wrapped.rowBounds[dstRow].top) / 2;
-      const avgSrcX = srcPlaced.reduce((s, p) => s + p.x, 0) / srcPlaced.length;
+      const dropX = Math.max(...srcPlaced.map(p => p.x + NODE_WIDTH / 2)) + 28;
       const avgDstX = dstPlaced.reduce((s, p) => s + p.x, 0) / dstPlaced.length;
-      pillX = (avgSrcX + avgDstX) / 2;
+      pillX = (dropX + avgDstX) / 2;
       pillY = channelY;
-      pillW = 240;
+      pillW = 264;
 
       for (const s of srcPlaced) {
-        const pts: [number, number][] = s.isBottomInSlot
-          ? [[s.x, s.y + s.height / 2], [s.x, channelY], [pillX, channelY]]
-          : [[s.x + s.width / 2, s.y], [s.x + s.width / 2 + 26, s.y], [s.x + s.width / 2 + 26, channelY], [pillX, channelY]];
-        paths.push({ d: roundedPolyline(pts), head: false });
+        paths.push({
+          d: roundedPolyline([
+            [s.x + portOffset, s.avatarY],
+            [dropX, s.avatarY],
+            [dropX, channelY],
+            [pillX, channelY],
+          ]),
+          head: false,
+        });
       }
       for (const d of dstPlaced) {
         const pts: [number, number][] = d.isTopInSlot
-          ? [[pillX, channelY], [d.x, channelY], [d.x, d.y - d.height / 2 - 3]]
-          : [[pillX, channelY], [d.x - d.width / 2 - 26, channelY], [d.x - d.width / 2 - 26, d.y], [d.x - d.width / 2 - 3, d.y]];
+          ? [[pillX, channelY], [d.x, channelY], [d.x, d.avatarY - portOffset - 2]]
+          : [[pillX, channelY], [d.x - NODE_WIDTH / 2 - 22, channelY], [d.x - NODE_WIDTH / 2 - 22, d.avatarY], [d.x - portOffset - 2, d.avatarY]];
         paths.push({ d: roundedPolyline(pts), head: true });
       }
     }
@@ -1009,10 +1063,23 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
       `is-kind-${options.kind}`,
       options.isDashed ? 'is-dashed' : '',
       options.isDotted ? 'is-dotted' : '',
+      isDimmed ? 'is-dimmed' : '',
+      isSpotlight ? 'is-spotlight' : '',
     ].filter(Boolean).join(' ');
 
     return (
-      <g key={key} className={edgeClass}>
+      <g
+        key={key}
+        className={edgeClass}
+        onMouseEnter={() => {
+          setHoveredEdgeKey(key);
+          setInspector(options.inspectorInfo);
+        }}
+        onMouseLeave={() => {
+          setHoveredEdgeKey(prev => (prev === key ? null : prev));
+          setInspector(null);
+        }}
+      >
         {paths.map(({ d, head }, i) => (
           <g key={i} aria-hidden="true">
             <path
@@ -1023,7 +1090,7 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
             <path d={d} className="cr-graph-hit" onClick={options.onSelect} />
           </g>
         ))}
-        <foreignObject x={pillX - pillW / 2} y={pillY - 38} width={pillW} height={76}>
+        <foreignObject x={pillX - pillW / 2} y={pillY - 40} width={pillW} height={80}>
           <div className="cr-graph-pill-wrap">
             <button
               className={`cr-graph-pill is-kind-${options.kind}`}
@@ -1047,13 +1114,15 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
             <ArrowLeft size={16} /> Back
           </button>
           <div className="cr-graph-story">
-            <strong>Ownership flow</strong>
-            <span>
+            <div className="cr-graph-story-top">
+              <strong>Ownership timeline</strong>
+              {summary.span && <span className="cr-story-span">{summary.span}</span>}
+            </div>
+            <span className="cr-graph-story-sub">
               {[
-                summary.span,
                 `${summary.count} ${summary.count === 1 ? 'transfer' : 'transfers'}`,
-                summary.gapCount > 0 ? `${summary.gapCount} unverified ${summary.gapCount === 1 ? 'link' : 'links'}` : '',
-                summary.missingCount > 0 ? `${summary.missingCount} with missing proof` : '',
+                summary.gapCount > 0 ? `${summary.gapCount} unverified ${summary.gapCount === 1 ? 'link' : 'links'}` : 'Continuous chain',
+                summary.missingCount > 0 ? `${summary.missingCount} missing proof` : '',
               ].filter(Boolean).join(' · ')}
             </span>
           </div>
@@ -1062,7 +1131,7 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
           <span className="cr-legend-item"><i className="cr-legend-swatch is-sale" /> Sale</span>
           <span className="cr-legend-item"><i className="cr-legend-swatch is-partition" /> Partition</span>
           <span className="cr-legend-item"><i className="cr-legend-swatch is-succession" /> Succession</span>
-          <span className="cr-legend-item"><i className="cr-legend-swatch is-warn" /> Missing proof / Gap</span>
+          <span className="cr-legend-item"><i className="cr-legend-swatch is-warn" /> Gap / Missing proof</span>
         </div>
         <div className="cr-graph-zoom" role="group" aria-label="Zoom controls">
           <button type="button" onClick={() => adjustZoom(-0.15)} aria-label="Zoom out" title="Zoom out">
@@ -1103,13 +1172,13 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
                   viewBox="0 0 12 12"
                   refX="10"
                   refY="6"
-                  markerWidth="10"
-                  markerHeight="10"
+                  markerWidth="9"
+                  markerHeight="9"
                   markerUnits="userSpaceOnUse"
                   orient="auto"
                 >
                   <path
-                    d={kind === 'warn' ? 'M2 2 10 6 2 10' : 'M1 1.5 10.5 6 1 10.5 3.4 6Z'}
+                    d={kind === 'warn' ? 'M2.5 2.5 9.5 6 2.5 9.5' : 'M1.5 2 10 6 1.5 10 3.6 6Z'}
                     className={`cr-arrowhead is-kind-${kind}`}
                   />
                 </marker>
@@ -1122,7 +1191,8 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
               const Icon = transferIcon(t.transaction_type);
               const kind = transferKind(t.transaction_type);
               const type = humanizeType(t.transaction_type);
-              const year = yearOf(t.executed_date || t.registration_date || '');
+              const dateStr = t.executed_date || t.registration_date || '';
+              const year = yearOf(dateStr);
               const select = () => onTransfer(indices[0], indices.slice(1));
               const isWarn = Boolean(transfer.status);
 
@@ -1137,10 +1207,17 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
                       isDotted: true,
                       ariaLabel: `${transfer.continuity.label} before ${year} ${type}`,
                       onSelect: select,
+                      inspectorInfo: {
+                        type: 'transfer',
+                        title: transfer.continuity.label,
+                        subtitle: link.record?.connects?.note || 'No linking instrument was supplied between these owners.',
+                        detail: 'Click to inspect this transfer in the timeline',
+                        isWarn: true,
+                      },
                       pillContent: (
                         <span className="cr-graph-pill-title">
-                          <AlertTriangle size={13} aria-hidden="true" />
-                          {transfer.continuity.label}
+                          <span className="cr-pill-icon is-warn"><AlertTriangle size={12} aria-hidden="true" /></span>
+                          <span>{transfer.continuity.label}</span>
                         </span>
                       ),
                     },
@@ -1155,10 +1232,19 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
                       isDashed: isWarn,
                       ariaLabel: `${year} ${type}, ${t.transferors?.join(', ') || 'Earlier owner'} to ${transfer.targets.flatMap(party => party.names).join(', ')}${transfer.status ? `, ${transfer.status}` : ''}`,
                       onSelect: select,
+                      inspectorInfo: {
+                        type: 'transfer',
+                        title: [type, dateStr || year, t.transaction_number ? `Reg. ${t.transaction_number}` : ''].filter(Boolean).join(' · '),
+                        subtitle: t.summary_points?.[0] || `${t.transferors?.join(', ') || 'Earlier owner'} → ${t.transferees?.join(', ') || ''}`,
+                        detail: transfer.status ? `${transfer.status} · Click to open in timeline` : 'Click to open full record in timeline',
+                        isWarn,
+                      },
                       pillContent: (
                         <>
                           <span className="cr-graph-pill-title">
-                            <Icon size={14} aria-hidden="true" />
+                            <span className={`cr-pill-icon is-kind-${isWarn ? 'warn' : kind}`}>
+                              <Icon size={13} aria-hidden="true" />
+                            </span>
                             <span>{indices.length > 1 && isSuccession(t.transaction_type) ? 'Reported succession' : type}</span>
                             {year && <em className="cr-pill-year">{year}</em>}
                           </span>
@@ -1183,11 +1269,7 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
               const parsed = party.names.map(splitParenthetical);
               const joint = parsed.length > 1;
               const kind = joint ? 'joint' : entityKind(party.name);
-              const Avatar = joint
-                ? UsersRound
-                : kind === 'authority' ? Landmark
-                : kind === 'company' ? Building2
-                : UserRound;
+              const tone = toneIndex(party.name);
               const currentCount = party.names.filter(value =>
                 recordedNames(value).some(spelling => {
                   const key = partyKey(spelling);
@@ -1198,103 +1280,162 @@ function OwnershipTree({ links, holders, onTransfer, onClose }: {
               const expanded = expandedCards.has(party.id);
               const shown = expanded ? parsed : parsed.slice(0, MAX_COLLAPSED_NAMES);
               const hiddenCount = parsed.length - shown.length;
+              const isDimmed = Boolean(focus && !focus.activeNodes.has(party.id));
+              const isSpotlight = Boolean(focus && focus.activeNodes.has(party.id));
 
-              const roleLabel = isCurrent
-                ? (currentCount === party.names.length
-                    ? (joint ? `Current owners (${party.names.length})` : 'Current owner')
-                    : `${currentCount} current ${currentCount === 1 ? 'owner' : 'owners'}`)
-                : party.isPlaceholder
-                  ? 'Unrecorded party'
-                  : joint
-                    ? `${party.names.length} Co-owners`
-                    : kind === 'authority'
-                      ? 'Granting authority'
-                      : kind === 'company'
-                        ? 'Firm / Developer'
-                        : '';
-
-              const tooltip = [
-                ...party.names,
-                ...(party.variants.length ? [`Also recorded as: ${party.variants.join(', ')}`] : []),
-              ].join('\n');
+              const partyInspector: InspectorInfo = {
+                type: 'party',
+                title: party.names.map(n => splitParenthetical(n).main).join(', '),
+                subtitle: [
+                  isCurrent ? (joint ? 'Current title holders' : 'Current title holder') : '',
+                  party.allotment ? `Allotment: ${party.allotment}` : '',
+                  party.isSideBranch ? 'Non-continuing partition share' : '',
+                  party.variants.length ? `Also recorded as: ${party.variants.join(', ')}` : '',
+                  !isCurrent && !party.allotment && !party.isSideBranch && !party.variants.length
+                    ? (joint ? `${party.names.length} joint owners` : kind === 'authority' ? 'Granting authority' : kind === 'company' ? 'Company / Developer' : 'Recorded owner')
+                    : '',
+                ].filter(Boolean).join(' · '),
+                badge: isCurrent ? 'Current' : undefined,
+              };
 
               return (
                 <foreignObject
                   key={party.id}
                   x={box.x - box.width / 2}
-                  y={box.y - box.height / 2}
+                  y={box.top}
                   width={box.width}
-                  height={box.height}
+                  height={box.height + 20}
+                  className="cr-node-fo"
                 >
                   <div
                     className={[
-                      'cr-owner-card',
+                      'cr-party-node',
                       `is-entity-${kind}`,
+                      `is-tone-${tone}`,
                       isCurrent ? 'is-current' : '',
                       party.isPlaceholder ? 'is-placeholder' : '',
                       party.isSideBranch ? 'is-side-branch' : '',
+                      isDimmed ? 'is-dimmed' : '',
+                      isSpotlight ? 'is-spotlight' : '',
                     ].filter(Boolean).join(' ')}
-                    title={tooltip}
+                    onMouseEnter={() => {
+                      setHoveredNodeId(party.id);
+                      setInspector(partyInspector);
+                    }}
+                    onMouseLeave={() => {
+                      setHoveredNodeId(prev => (prev === party.id ? null : prev));
+                      setInspector(null);
+                    }}
                   >
-                    {roleLabel && (
-                      <div className="cr-owner-eyebrow">
-                        {isCurrent && <CheckCircle2 size={12} aria-hidden="true" />}
-                        <span>{roleLabel}</span>
-                      </div>
-                    )}
-                    <div className="cr-owner-card-head">
-                      <span className="cr-owner-avatar" aria-hidden="true">
-                        <Avatar size={17} />
+                    <div className="cr-party-avatar-wrap">
+                      <span className="cr-party-avatar" aria-hidden="true">
+                        {party.isPlaceholder ? (
+                          <UserRound size={27} strokeWidth={1.75} />
+                        ) : joint ? (
+                          <UsersRound size={27} strokeWidth={1.85} />
+                        ) : kind === 'authority' ? (
+                          <Landmark size={27} strokeWidth={1.85} />
+                        ) : kind === 'company' ? (
+                          <Building2 size={27} strokeWidth={1.85} />
+                        ) : (
+                          <UserRound size={27} strokeWidth={1.85} />
+                        )}
                       </span>
-                      <div className="cr-owner-body">
-                        <ul className="cr-owner-names">
-                          {shown.map((item, i) => (
-                            <li key={i}>
-                              <span>{item.main}</span>
-                              {!joint && item.note && (
-                                <small className="cr-owner-note">{item.note}</small>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                        {(hiddenCount > 0 || (expanded && parsed.length > MAX_COLLAPSED_NAMES)) && (
-                          <button
-                            type="button"
-                            className="cr-owner-expand"
-                            onClick={e => {
-                              e.stopPropagation();
-                              toggleExpand(party.id);
-                            }}
-                          >
-                            {expanded ? (
-                              <><ChevronUp size={12} /> Show fewer</>
-                            ) : (
-                              <><ChevronDown size={12} /> +{hiddenCount} more co-owners</>
-                            )}
-                          </button>
-                        )}
-                      </div>
+
+                      {joint && (
+                        <span className="cr-avatar-badge is-count" title={`${party.names.length} co-owners`}>
+                          {party.names.length}
+                        </span>
+                      )}
+                      {isCurrent && (
+                        <span className="cr-avatar-badge is-verified" title="Current title holder">
+                          <Check size={12} strokeWidth={3} aria-hidden="true" />
+                        </span>
+                      )}
                     </div>
-                    {(party.allotment || party.alias || party.isSideBranch) && (
-                      <div className="cr-owner-tags">
-                        {party.allotment && (
-                          <span className="cr-owner-tag is-allotment">{party.allotment}</span>
-                        )}
-                        {party.isSideBranch && !party.allotment && (
-                          <span className="cr-owner-tag is-side">Other share</span>
-                        )}
-                        {party.alias && (
-                          <span className="cr-owner-tag is-variant">
-                            {party.variantNote || 'Alias in record'}
-                          </span>
-                        )}
-                      </div>
-                    )}
+
+                    <div className="cr-party-caption">
+                      <ul className="cr-party-names">
+                        {shown.map((item, i) => (
+                          <li key={i}>
+                            <span>{item.main}</span>
+                            {!joint && item.note && (
+                              <small className="cr-party-note">{item.note}</small>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+
+                      {(hiddenCount > 0 || (expanded && parsed.length > MAX_COLLAPSED_NAMES)) && (
+                        <button
+                          type="button"
+                          className="cr-owner-expand"
+                          onClick={e => {
+                            e.stopPropagation();
+                            toggleExpand(party.id);
+                          }}
+                        >
+                          {expanded ? (
+                            <><ChevronUp size={12} /> Show fewer</>
+                          ) : (
+                            <><ChevronDown size={12} /> +{hiddenCount} more</>
+                          )}
+                        </button>
+                      )}
+
+                      {(isCurrent || party.allotment || party.alias || party.isSideBranch || party.isPlaceholder) && (
+                        <div className="cr-party-meta">
+                          {isCurrent && (
+                            <span className="cr-meta-pill is-current">
+                              {currentCount === party.names.length
+                                ? (joint ? 'Current owners' : 'Current owner')
+                                : `${currentCount} current`}
+                            </span>
+                          )}
+                          {party.allotment && (
+                            <span className="cr-meta-pill is-allotment">{party.allotment}</span>
+                          )}
+                          {party.isSideBranch && !party.allotment && (
+                            <span className="cr-meta-pill is-side">Other share</span>
+                          )}
+                          {party.alias && (
+                            <span className="cr-meta-pill is-variant">
+                              {party.variantNote || 'Alias'}
+                            </span>
+                          )}
+                          {party.isPlaceholder && (
+                            <span className="cr-meta-pill is-side">Not recorded</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </foreignObject>
               );
             })}
           </svg>
+        </div>
+
+        {/* Live floating inspector bar at the bottom of the canvas */}
+        <div className={`cr-graph-inspector${inspector ? ' is-active' : ''}`} aria-live="polite">
+          {inspector ? (
+            <>
+              <div className="cr-inspector-main">
+                <strong className={inspector.type === 'transfer' && inspector.isWarn ? 'is-warn' : ''}>
+                  {inspector.title}
+                </strong>
+                <span>{inspector.subtitle}</span>
+              </div>
+              {inspector.type === 'transfer' && inspector.detail && (
+                <span className="cr-inspector-hint">{inspector.detail}</span>
+              )}
+            </>
+          ) : (
+            <span className="cr-inspector-idle">
+              <Sparkles size={13} aria-hidden="true" />
+              Hover any owner or transfer to spotlight connections · Click a transfer to jump to its record
+            </span>
+          )}
         </div>
       </div>
     </>
