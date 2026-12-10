@@ -595,3 +595,170 @@ test('unverified seller authority connects the previous buyers to the firm as a 
   assert.equal(resale.status, 'Evidence missing');
   assert.equal(purchase.continuity, undefined);
 });
+
+test('duplicate instrument entries collapse into one edge with no backward loop or fake gap', () => {
+  const links = [
+    {
+      id: 'VL-1',
+      transaction: {
+        transaction_type: 'Grant',
+        transaction_number: 'GR-17/1988',
+        transferors: ['Government/Granting authority (not identified in supplied records)'],
+        transferees: ['Kavita Shenoy'],
+      },
+    },
+    {
+      id: 'PA-TC-0001',
+      transaction: {
+        transaction_type: 'Grant',
+        transaction_number: 'GR-17/1988',
+        transferors: [],
+        transferees: ['Kavita Shenoy'],
+      },
+    },
+    {
+      id: 'PA-TC-0002',
+      transaction: {
+        transaction_type: 'Sale',
+        executed_date: '08-07-1994',
+        transaction_number: '221/1994',
+        transferors: ['Kavita Shenoy'],
+        transferees: ['Meera Hegde'],
+      },
+    },
+    {
+      id: 'PA-TC-0003',
+      transaction: {
+        transaction_type: 'Sale',
+        executed_date: '01-08-2019',
+        transaction_number: '912/2019',
+        transferors: ['Meera Hegde'],
+        transferees: ['Anika Rao'],
+      },
+    },
+  ];
+  const entries = graphEntries(links);
+  assert.deepEqual(entries.map(e => e.indices), [[0, 1], [2], [3]]);
+  const { parties, transfers } = ownershipLayout(entries.map(e => e.link), ['Anika Rao']);
+  assert.equal(transfers.length, 3);
+  assert.equal(parties.length, 4);
+  assert.ok(transfers.every(t => t.continuity === undefined));
+  assert.ok(transfers.every(t => t.sources.every(s => t.targets.every(d => d.col > s.col))));
+  assert.equal(parties[0].name, 'Government/Granting authority (not identified in supplied records)');
+  assert.equal(parties[3].name, 'Anika Rao');
+});
+
+test('partition groups co-owners, reconciles dropped middle names, and connects empty-transferor succession when connects.ok is true', () => {
+  const links = [
+    {
+      id: '1',
+      transaction: {
+        transaction_type: 'Partition',
+        executed_date: '2008-06-09',
+        transferors: ['Dinanath S/o Purushottam Revankar', 'Prashant S/o Dinanath Revankar', 'Santosh S/o Dinanath Revankar'],
+        transferees: ['Dinanath Revankar', 'Prashant Revankar', 'Santosh Revankar'],
+      },
+    },
+    {
+      id: '2',
+      transaction: {
+        transaction_type: 'Sale',
+        executed_date: '2010-06-21',
+        transferors: ['Prashant Dinanath Revankar'],
+        transferees: ['I.A. Gundappa'],
+      },
+      record: {
+        id: '2', origin: 'phase_a' as const, connects: { ok: true, note: '' },
+        transaction: { transaction_type: 'Sale', transferors: ['Prashant Dinanath Revankar'], transferees: ['I.A. Gundappa'] },
+        documents: [], concerns: [], result: null, before_root: false,
+      },
+    },
+    {
+      id: '3',
+      transaction: {
+        transaction_type: 'Succession',
+        transferors: [],
+        transferees: ['Bharati G.R.', 'Puneet G. Kousik', 'Ramalakshmi I.C.'],
+      },
+      record: {
+        id: '3', origin: 'verification' as const, connects: { ok: true, note: '' },
+        transaction: { transaction_type: 'Succession', transferors: [], transferees: ['Bharati G.R.', 'Puneet G. Kousik', 'Ramalakshmi I.C.'] },
+        documents: [], concerns: [], result: null, before_root: false,
+      },
+    },
+    {
+      id: '4',
+      transaction: {
+        transaction_type: 'Sale',
+        executed_date: '2019-07-17',
+        transferors: ['Bharati G.R.', 'Puneet G. Kousik', 'Ramalakshmi I.C.'],
+        transferees: ['Arjun Baburao Patil'],
+      },
+    },
+  ];
+  const { parties, transfers } = ownershipLayout(links, ['Arjun Baburao Patil']);
+  // Partition starts from 1 grouped joint-owner card and splits into 3 share cards
+  assert.equal(transfers[0].sources.length, 1);
+  assert.equal(transfers[0].sources[0].names.length, 3);
+  assert.equal(transfers[0].targets.length, 3);
+  // 2010 Sale attaches to the col-1 Prashant share card, not col-0
+  assert.equal(transfers[1].sources.length, 1);
+  assert.equal(transfers[1].sources[0].col, 1);
+  assert.ok(transfers[0].targets.includes(transfers[1].sources[0]));
+  // Connected empty-transferor succession continues directly from I.A. Gundappa with no fake break
+  assert.equal(transfers[2].continuity, undefined);
+  assert.deepEqual(transfers[2].sources, transfers[1].targets);
+  // 3 heirs who next sell together are grouped into 1 joint card
+  assert.equal(transfers[2].targets.length, 1);
+  assert.equal(transfers[2].targets[0].names.length, 3);
+  assert.deepEqual(transfers[3].sources, transfers[2].targets);
+  assert.ok(parties.every(p => p.name !== 'Earlier owner'));
+});
+
+test('co-seller joining an existing owner sits in the same column without a false continuity break', () => {
+  const links = [
+    {
+      id: '1',
+      transaction: {
+        transaction_type: 'Gift',
+        executed_date: '30 November 2010',
+        transferors: [],
+        transferees: ['Mr. Ismail Sayyadali Rajapuri'],
+      },
+    },
+    {
+      id: '2',
+      transaction: {
+        transaction_type: 'Sale',
+        executed_date: '25 August 2021',
+        transferors: ['Mr. Ismail Sayyadali Rajapuri', 'M/s. Urban Builders & Developers'],
+        transferees: ['Mr. Abdulgani Hasan Tamboli'],
+      },
+      record: {
+        id: '2', origin: 'phase_a' as const, connects: { ok: true, note: '' },
+        transaction: {
+          transaction_type: 'Sale',
+          transferors: ['Mr. Ismail Sayyadali Rajapuri', 'M/s. Urban Builders & Developers'],
+          transferees: ['Mr. Abdulgani Hasan Tamboli'],
+        },
+        documents: [], concerns: [], result: null, before_root: false,
+      },
+    },
+  ];
+  const { transfers } = ownershipLayout(links, ['Mr. Abdulgani Hasan Tamboli']);
+  assert.equal(transfers[1].continuity, undefined);
+  assert.equal(transfers[1].sources.length, 2);
+  assert.equal(transfers[1].sources[0], transfers[0].targets[0]);
+  assert.equal(transfers[1].sources[1].col, transfers[1].sources[0].col);
+  assert.equal(transfers[1].targets[0].col, transfers[1].sources[0].col + 1);
+});
+
+test('succession splits into separate nodes when only one heir transfers next', () => {
+  const links = [
+    { id: '1', transaction: { transaction_type: 'Succession', transferors: ['Father'], transferees: ['Heir A', 'Heir B'] } },
+    { id: '2', transaction: { transaction_type: 'Sale', transferors: ['Heir A'], transferees: ['Buyer'] } },
+  ];
+  const { transfers } = ownershipLayout(links);
+  assert.equal(transfers[0].targets.length, 2);
+  assert.equal(transfers[1].sources[0], transfers[0].targets[0]);
+});

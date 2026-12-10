@@ -8,6 +8,7 @@ export interface TimelineLink {
   id: string;
   transaction: ChainTransaction;
   record?: VerificationTransfer;
+  continues_previous?: boolean;
 }
 
 /** The transfers being verified, each with its record. Before verification starts, the
@@ -22,6 +23,7 @@ export function timelineLinks(transfers: VerificationTransfer[] | undefined, dra
   return phaseA.map((item: any, index) => ({
     id: String(item.tx_id || index + 1),
     transaction: item.documented_transaction as ChainTransaction,
+    continues_previous: typeof item.continues_previous === 'boolean' ? item.continues_previous : undefined,
   }));
 }
 
