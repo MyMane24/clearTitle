@@ -71,6 +71,34 @@ ACTIVE_REQUEST = ("open", "received")
 
 _REG_NUMBER = re.compile(r"\b[A-Z]{2,6}(?:-[A-Z0-9]+){2,}\b", re.I)
 
+_DOC_KIND_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("building_permit", re.compile(r"\b(?:building\s+permit|construction\s+permit|licence|license)\b", re.I)),
+    ("sanctioned_plan", re.compile(r"\b(?:sanctioned\s+(?:building\s+)?plan|building\s+plan)\b", re.I)),
+    (
+        "completion_oc",
+        re.compile(r"\b(?:completion\s+cert(?:ificate)?|occupancy\s+cert(?:ificate)?|\bcc\b|\boc\b)\b", re.I),
+    ),
+    ("layout_approval", re.compile(r"\blayout\s+(?:approval|sanction|plan)\b", re.I)),
+    ("site_release", re.compile(r"\b(?:site\s+release|release\s+order|final\s+release)\b", re.I)),
+    ("conversion", re.compile(r"\b(?:conversion|dc\s+order|non-?agricultural)\b", re.I)),
+    ("tax", re.compile(r"\b(?:tax\s+receipt|property\s+tax|tax\s+paid)\b", re.I)),
+    (
+        "khata_revenue",
+        re.compile(r"\b(?:khata|e-?swathu|mutation|rtc|pahani|property\s+(?:register\s+)?card|cts)\b", re.I),
+    ),
+    (
+        "mortgage_release",
+        re.compile(r"\b(?:discharge|release\s+deed|reconveyance|closure|noc|no\s+objection)\b", re.I),
+    ),
+    ("ec", re.compile(r"\b(?:encumbrance\s+cert(?:ificate)?|\bec\b|form\s*1[56])\b", re.I)),
+    ("death", re.compile(r"\bdeath\s+cert(?:ificate)?\b", re.I)),
+    ("heirship", re.compile(r"\b(?:heir|heirship|surviving\s+family|family\s+tree|succession)\b", re.I)),
+    ("sale_deed", re.compile(r"\bsale\s+deed\b", re.I)),
+    ("gift_deed", re.compile(r"\bgift\s+deed\b", re.I)),
+    ("partition_deed", re.compile(r"\bpartition\s+deed\b", re.I)),
+    ("gpa", re.compile(r"\b(?:power\s+of\s+attorney|\bgpa\b)\b", re.I)),
+)
+
 
 def _years(text: str) -> set[str]:
     return set(re.findall(r"\b(?:19|20)\d{2}\b", text))
@@ -80,19 +108,28 @@ def _reg_numbers(text: str) -> set[str]:
     return {m.group(0).casefold() for m in _REG_NUMBER.finditer(text)}
 
 
+def _doc_kinds(text: str) -> set[str]:
+    return {name for name, pattern in _DOC_KIND_PATTERNS if pattern.search(text)}
+
+
 def same_requested_document(
     first_doc: str, first_reason: str, second_doc: str, second_reason: str
 ) -> bool:
     """True when two request descriptions ask for the same document.
 
-    Requests naming different years (e.g. 2014 vs 2019 sale deed) or different
-    registration numbers (e.g. BEL-1-01111 vs BEL-1-02222) are distinct documents.
+    Requests naming different years (e.g. 2014 vs 2019 sale deed), different
+    registration numbers (e.g. BEL-1-01111 vs BEL-1-02222), or different
+    document kinds (e.g. layout approval vs site release, building permit vs
+    sanctioned plan vs CC/OC) are distinct documents.
     """
     years_a, years_b = _years(first_doc), _years(second_doc)
     if years_a and years_b and years_a.isdisjoint(years_b):
         return False
     regs_a, regs_b = _reg_numbers(first_doc), _reg_numbers(second_doc)
     if regs_a and regs_b and regs_a.isdisjoint(regs_b):
+        return False
+    kinds_a, kinds_b = _doc_kinds(first_doc), _doc_kinds(second_doc)
+    if kinds_a and kinds_b and kinds_a.isdisjoint(kinds_b):
         return False
     return alike(first_doc, first_reason, second_doc, second_reason)
 

@@ -227,4 +227,23 @@ def test_duplicate_requests_distinguishes_different_years_and_reg_numbers():
         "Registered Sale Deed 2019",
         "Needed for verification.",
     )
+    # Distinct document kinds for the same property are NOT duplicates.
+    assert not gates.same_requested_document(
+        "BUDA layout approval No. BUDA/LAO/88/2013-14 with approved schedule covering Plot No. 7",
+        "Layout sanction for Plot 7.",
+        "BUDA site release/final sanction and released schedule covering Plot No. 7",
+        "Site release for Plot 7.",
+    )
+    assert not gates.same_requested_document(
+        "Municipal building permit for house at Plot 7, Sy. 45/2, Angol",
+        "Permit.",
+        "Municipal sanctioned building plan for house at Plot 7, Sy. 45/2, Angol",
+        "Plan.",
+    )
+    assert not gates.same_requested_document(
+        "Municipal building permit for house at Plot 7, Sy. 45/2, Angol",
+        "Permit.",
+        "Municipal completion certificate / occupancy certificate for house at Plot 7, Sy. 45/2, Angol",
+        "CC/OC.",
+    )
 
