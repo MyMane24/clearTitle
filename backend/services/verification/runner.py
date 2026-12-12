@@ -10,6 +10,7 @@ knowledge: that lives in prompts and skills.
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import date
@@ -157,6 +158,20 @@ def sync_documents(case: cf.CaseFile, documents: list[dict]) -> list[str]:
     return notes
 
 
+def _transfer_label(transfer: cf.Transfer) -> str:
+    """Short buyer-facing label for a transfer in the live step feed."""
+    tx = transfer.transaction
+    kind = (tx.transaction_type or "Transfer").strip()
+    date_text = (tx.executed_date or tx.registration_date or "").strip()
+    year_match = re.search(r"\b(?:19|20)\d{2}\b", date_text)
+    prefix = f"{year_match.group(0)} {kind}" if year_match else kind
+    sellers = ", ".join(tx.transferors[:2])
+    buyers = ", ".join(tx.transferees[:2])
+    if sellers and buyers:
+        return f"{prefix} ({sellers} to {buyers})"
+    return prefix
+
+
 def task_prompt(
     case: cf.CaseFile, deps: VerifyDeps, kind: str, notes: list[str], fresh: bool = False
 ) -> str:
@@ -269,7 +284,13 @@ async def run(
         if is_incremental:
             needed_ids = {ref for item in arrived for ref in item.needed_for}
             targets = [t for t in case.window() if t.id in needed_ids or not t.recorded]
-            for target in targets:
+            total_targets = len(targets)
+            for idx, target in enumerate(targets, 1):
+                emit(
+                    "transfer",
+                    f"Verifying transfer {idx} of {total_targets}: {_transfer_label(target)}",
+                    target.id,
+                )
                 deps.current_transfer_id = target.id
                 try:
                     closing = await _run_stage(
@@ -282,9 +303,17 @@ async def run(
         else:
             max_passes = max(20, len(case.transfers) * 3)
             for _ in range(max_passes):
-                next_transfer = next((t for t in case.window() if not t.recorded), None)
+                window = case.window()
+                next_transfer = next((t for t in window if not t.recorded), None)
                 if next_transfer is None:
                     break
+                done_count = sum(1 for t in window if t.recorded)
+                emit(
+                    "transfer",
+                    f"Verifying transfer {done_count + 1} of {len(window)}: "
+                    f"{_transfer_label(next_transfer)}",
+                    next_transfer.id,
+                )
                 deps.current_transfer_id = next_transfer.id
                 try:
                     closing = await _run_stage(

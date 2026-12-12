@@ -60,12 +60,22 @@ def check_closure(ctx: RunContext[VerifyDeps], closure: LeadClosure) -> LeadClos
 
 def _check_transfer_recorded(ctx: RunContext[VerifyDeps], closure: LeadClosure) -> LeadClosure:
     """Refuse to finish a Stage 3 step until the target transfer is recorded (or an
-    earlier transfer was just inserted before it for the loop to verify first)."""
+    earlier transfer was just inserted before it for the loop to verify first), and
+    any newly uploaded document targeting this transfer has been processed."""
     tid = ctx.deps.current_transfer_id
     if not tid:
         return closure
     case = ctx.deps.case
     target = case.transfer(tid)
+    pending_arrived = [
+        item for item in case.requests if item.status == "received" and tid in item.needed_for
+    ]
+    if pending_arrived:
+        names = ", ".join(f"{item.id} ({item.doc_id})" for item in pending_arrived)
+        raise ModelRetry(
+            f"Newly uploaded document(s) {names} arrived for {tid}. "
+            f"Call record_transfer for {tid} to mark them found or keep them missing, then close."
+        )
     if target is None or target.recorded:
         return closure
     window = case.window()

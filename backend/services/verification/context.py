@@ -415,12 +415,23 @@ def render_property_today_prompt(
         )
     if notes:
         lines += ["", "NOTES:", *(f"- {note}" for note in notes)]
+    arrived_section_docs = {
+        item.doc_id
+        for item in case.requests
+        if item.status == "received"
+        and item.doc_id
+        and any(ref in SECTIONS for ref in item.needed_for)
+    }
     lines += [
         "",
-        "CURRENT-STATUS DOCUMENTS (full untruncated Fact Sheets: ECs, mortgages, revenue, permits, tax)",
+        "CURRENT-STATUS DOCUMENTS (full untruncated Fact Sheets: ECs, mortgages, release deeds, revenue, permits, tax)",
     ]
     for entry in case.documents.values():
-        if is_deed_type(entry.document_type):
+        doc_upper = (entry.document_type or "").upper()
+        is_encumbrance_deed = any(
+            kw in doc_upper for kw in ("MORTGAGE", "RELEASE", "DISCHARGE", "RECONVEYANCE", "DEPOSIT_OF_TITLE")
+        )
+        if is_deed_type(entry.document_type) and not is_encumbrance_deed and entry.doc_id not in arrived_section_docs:
             continue
         lines.append(_render_document_header(entry))
         lines += _render_document_facts(entry, unused)

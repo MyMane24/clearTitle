@@ -84,7 +84,11 @@ _DOC_KIND_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("tax", re.compile(r"\b(?:tax\s+receipt|property\s+tax|tax\s+paid)\b", re.I)),
     (
         "khata_revenue",
-        re.compile(r"\b(?:khata|e-?swathu|mutation|rtc|pahani|property\s+(?:register\s+)?card|cts)\b", re.I),
+        re.compile(
+            r"\b(?:khata|e-?swathu|mutation|rtc|pahani|property\s+(?:register\s+)?card|"
+            r"cts\s+(?:card|extract|sheet))\b",
+            re.I,
+        ),
     ),
     (
         "mortgage_release",

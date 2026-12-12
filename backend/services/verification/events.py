@@ -63,6 +63,25 @@ def rejection_text(part: RetryPromptPart | BaseToolReturnPart) -> str:
     return f"Step refused ({what}): {' '.join(lines)[:_MAX_TEXT]}"
 
 
+def _tool_event(part: ToolCallPart) -> tuple[str, str] | None:
+    """Return a buyer-friendly ``(kind, text)`` for tools that do not emit on their own."""
+    try:
+        args = part.args_as_dict()
+    except Exception:
+        return None
+    if part.tool_name == "load_playbook":
+        names = [str(n).replace("_", " ").strip() for n in (args.get("names") or []) if str(n).strip()]
+        if names:
+            return ("skill", f"Loaded legal playbook: {', '.join(names)}")
+    elif part.tool_name == "lookup_authority":
+        topic = str(args.get("topic") or "").replace("_", " ").strip()
+        if topic:
+            year = str(args.get("event_date") or "")[:4]
+            suffix = f" ({year})" if year.isdigit() else ""
+            return ("authority", f"Checked Karnataka legal authority: {topic}{suffix}")
+    return None
+
+
 def record_node(node: object, emit: EventSink) -> None:
     """Turn an ``agent.iter()`` node into feed lines.
 
@@ -71,11 +90,14 @@ def record_node(node: object, emit: EventSink) -> None:
     visible. Successful tool calls describe themselves from inside each tool.
     """
     if Agent.is_call_tools_node(node):
-        calls = Counter(
-            part.tool_name for part in node.model_response.parts if isinstance(part, ToolCallPart)
-        )
+        tool_parts = [part for part in node.model_response.parts if isinstance(part, ToolCallPart)]
+        calls = Counter(part.tool_name for part in tool_parts)
         if calls:
             emit("calls", ", ".join(f"{name} x{n}" for name, n in calls.items()), None)
+        for part in tool_parts:
+            extra = _tool_event(part)
+            if extra:
+                emit(extra[0], extra[1], None)
         for part in node.model_response.parts:
             if isinstance(part, TextPart) and part.content.strip():
                 emit("thinking", " ".join(part.content.split())[:_MAX_TEXT], None)

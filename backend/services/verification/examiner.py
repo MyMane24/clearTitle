@@ -164,7 +164,8 @@ async def _run_examination(
         tool_details(tool_outcome="ocr_unavailable")
         entry.examination_error = "the document has no OCR text"
         return f"{doc_id} has no OCR text. It is recorded as a limitation; do not cite it."
-    deps.emit("examine", f"Examining {entry.filename} ({len(pages)} pages)", doc_id)
+    page_word = "page" if len(pages) == 1 else "pages"
+    deps.emit("examine", f"Examining {entry.filename} ({len(pages)} {page_word})", doc_id)
     try:
         result = await examiner_agent.run(
             _brief(entry, focus_questions, _chain_background(deps), _full_text(pages)),
@@ -190,10 +191,12 @@ async def _run_examination(
     report = clean_report(result.output, doc_id, pages)
     entry.report, entry.examined, entry.text_hash = report, True, fingerprint
     tool_details(tool_outcome="new_examination", page_count=len(pages))
+    recital_word = "recital" if len(report.recitals) == 1 else "recitals"
+    unexp_word = "unexpected finding" if len(report.unexpected) == 1 else "unexpected findings"
     deps.emit(
         "examine",
-        f"Examined {entry.filename}: {len(report.recitals)} recitals, "
-        f"{len(report.unexpected)} unexpected findings",
+        f"Examined {entry.filename}: {len(report.recitals)} {recital_word}, "
+        f"{len(report.unexpected)} {unexp_word}",
         doc_id,
     )
     reopened = reopen_records(deps, doc_id)

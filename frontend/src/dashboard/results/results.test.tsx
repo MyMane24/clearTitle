@@ -3,7 +3,7 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { CaseResults, VerificationState } from '../../api/backend';
-import { LiveFeed } from '../verification/LiveFeed';
+import { LiveFeed, groupVerificationStages } from '../verification/LiveFeed';
 import { CaseResultsView } from './CaseResults';
 import { ChainTimeline, timelineLinks } from './ChainTimeline';
 import { documentErrorMessage, humanizeType, dayMonth, pipelineErrors, refLabeller } from './labels';
@@ -762,3 +762,32 @@ test('succession splits into separate nodes when only one heir transfers next', 
   assert.equal(transfers[0].targets.length, 2);
   assert.equal(transfers[1].sources[0], transfers[0].targets[0]);
 });
+
+test('live feed groups events into 5 stages, pairs examine events, and shows playbook/law tags', () => {
+  const events = [
+    { id: 1, run_id: 'r1', kind: 'run', text: 'Verification started (full)', created_at: '' },
+    { id: 2, run_id: 'r1', kind: 'run', text: 'Examining 2 document(s) in parallel', created_at: '' },
+    { id: 3, run_id: 'r1', kind: 'examine', text: 'Examining SaleDeed_2014.pdf (3 pages)', ref: 'DOC_1', created_at: '' },
+    { id: 4, run_id: 'r1', kind: 'examine', text: 'Examined SaleDeed_2014.pdf: 1 recitals, 0 unexpected findings', ref: 'DOC_1', created_at: '' },
+    { id: 5, run_id: 'r1', kind: 'run', text: 'Checking 30-year title chain structure', created_at: '' },
+    { id: 6, run_id: 'r1', kind: 'transfer', text: 'Verifying transfer 1 of 2: 2014 Sale (A to B)', ref: 'PA-TC-0001', created_at: '' },
+    { id: 7, run_id: 'r1', kind: 'skill', text: 'Loaded legal playbook: land use approvals', created_at: '' },
+    { id: 8, run_id: 'r1', kind: 'authority', text: 'Checked Karnataka legal authority: conversion (2012)', created_at: '' },
+  ];
+  const { groups, activeStage } = groupVerificationStages(events, true);
+  assert.equal(activeStage, 'transfers');
+  assert.equal(groups[0].status, 'done');
+  assert.equal(groups[0].items.length, 1); // Examining + Examined paired into 1 row
+  assert.equal(groups[0].items[0].done, true);
+  assert.equal(groups[1].status, 'done');
+  assert.equal(groups[2].status, 'active');
+  assert.equal(groups[2].badge, '1/2');
+  assert.equal(groups[3].status, 'pending');
+
+  const html = renderToStaticMarkup(<LiveFeed running events={events} label={t => t} />);
+  assert.match(html, /vf-stepper/);
+  assert.match(html, /vf-timer/);
+  assert.match(html, /Loaded legal playbook: land use approvals/);
+  assert.match(html, /Checked Karnataka legal authority: conversion \(2012\)/);
+});
+

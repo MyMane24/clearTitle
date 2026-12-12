@@ -180,9 +180,14 @@ export function CaseResultsView(props: CaseResultsViewProps) {
           id="cr-live-title"
           title="Verifying the title"
           aside={<span className="cr-live"><span className="vf-pulse" /> Live</span>}
-          note="The agent checks each transfer from the oldest to the newest. Steps appear as they happen."
+          note="Examining each document, checking legal rules, and verifying transfers from oldest to newest."
         >
-          <LiveFeed events={liveEvents} running label={refLabeller(state?.case_file)} />
+          <LiveFeed
+            events={liveEvents}
+            running
+            label={refLabeller(state?.case_file)}
+            startedAt={state?.run?.started_at}
+          />
         </Section>
       ) : (
         <>
