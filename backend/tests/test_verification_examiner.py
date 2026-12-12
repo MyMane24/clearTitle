@@ -123,3 +123,20 @@ def test_examining_a_document_reopens_stale_records_that_rest_on_it():
     assert not case.transfer("PA-TC-0002").recorded
     assert case.transfer("PA-TC-0003").recorded  # its own sources were not re-read
     assert "VERIFY AGAIN" in text and "PA-TC-0002" in text
+
+
+def test_pre_examine_documents_examines_only_unexamined_in_parallel():
+    model = scripted_model(*[[("result", report())] for _ in range(4)])
+    ctx, _ = make_ctx(model)
+    # Mark EC already examined to verify incremental skip behavior.
+    ctx.deps.case.documents["EC"].examined = True
+    ctx.deps.case.documents["EC"].report = cf.ExaminerReport(doc_id="EC", summary="Saved EC.")
+    saved_calls = []
+    examined = asyncio.run(
+        examiner.pre_examine_documents(
+            ctx.deps, concurrency=2, on_document_done=lambda: saved_calls.append(1)
+        )
+    )
+    assert sorted(examined) == ["D1998", "D2010", "D2018"]
+    assert len(saved_calls) == 3
+    assert all(ctx.deps.case.documents[d].examined for d in ("EC", "D1998", "D2010", "D2018"))

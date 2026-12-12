@@ -57,23 +57,37 @@ def test_arrived_deed_resolves_request_and_updates_the_opinion():
 def test_runtime_prompts_and_legal_authority_reach_the_report(monkeypatch):
     """Exercise the actual prompt assembly and lookup through the mocked Phase B run."""
     prompt_names = {
-        "lead": "verify_lead_system",
-        "examiner": "verify_examiner",
-        "report": "verify_report",
+        "lead": ("verify_chain_check", "verify_transfer_stage", "verify_lead_system"),
+        "examiner": ("verify_examiner",),
+        "report": ("verify_report",),
     }
-    observed = set()
+    observed_roles = set()
+    observed_lead_prompts = set()
     playbooks = sorted(skills.SKILLS_DIR.glob("*/skill.md"))
     assert len(playbooks) == 17
+    core_paths = [skills.SKILLS_DIR / name / "skill.md" for name in skills.CORE_PLAYBOOKS]
+    specialist_names = [
+        p.parent.name for p in playbooks if p.parent.name not in skills.CORE_PLAYBOOKS
+    ]
 
     def monitor(role, respond):
         def checked_response(messages, info):
             instructions = info.instructions or ""
-            assert load_prompt(prompt_names[role]).strip() in instructions
-            observed.add(role)
+            matched = [
+                name for name in prompt_names[role] if load_prompt(name).strip() in instructions
+            ]
+            assert matched, f"No expected prompt for role {role} found in instructions"
+            observed_roles.add(role)
+            if role == "lead":
+                observed_lead_prompts.update(matched)
+                if matched[0] in {"verify_transfer_stage", "verify_lead_system"}:
+                    for path in core_paths:
+                        assert instructions.count(path.read_text(encoding="utf-8").strip()) == 1
+                    assert "SPECIALIST PLAYBOOKS" in instructions
+                    for name in specialist_names:
+                        assert f"`{name}`:" in instructions
             response = respond(messages, info)
             if role == "lead":
-                for path in playbooks:
-                    assert instructions.count(path.read_text(encoding="utf-8").strip()) == 1
                 for part in response.parts:
                     if part.tool_name != "record_transfer":
                         continue
@@ -104,7 +118,8 @@ def test_runtime_prompts_and_legal_authority_reach_the_report(monkeypatch):
     monkeypatch.setattr(synthetic_title_run, "mock_verification", checked_models)
     outcome, store = run_scenario("land-reforms-pending")
     check_scenario("land-reforms-pending", outcome, store)
-    assert observed == set(prompt_names)
+    assert observed_roles == set(prompt_names)
+    assert observed_lead_prompts == set(prompt_names["lead"])
     report = store.reports[-1]
     finding = report.evidence_findings[0]
     assert finding.evidence == ["CHECK.pdf, p. 2"]

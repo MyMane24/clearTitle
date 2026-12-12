@@ -187,3 +187,44 @@ def test_an_unexpected_finding_must_be_followed_up():
     assert any("Unexpected finding EC F1" in p for p in gates.closure_problems(ctx))
     ctx.case.set_aside.append(cf.SetAside(doc_id="EC", fact="F1", reason="Released in 2015."))
     assert gates.closure_problems(ctx) == []
+
+
+def test_duplicate_requests_distinguishes_different_years_and_reg_numbers():
+    ctx = closable(context())
+    ctx.case.requests += [
+        cf.Request(
+            id="R1",
+            document="Certified copy of registered Sale Deed dated 2014 (Doc No. BEL-1-01111/2014)",
+            reason="Root sale.",
+            needed_for=["PA-TC-0001"],
+        ),
+        cf.Request(
+            id="R2",
+            document="Certified copy of registered Sale Deed dated 2019 (Doc No. BEL-1-02222/2019)",
+            reason="Mid-chain sale.",
+            needed_for=["PA-TC-0003"],
+        ),
+        cf.Request(
+            id="R3",
+            document="Certified copy of registered Sale Deed dated 2024 (Doc No. BEL-1-03333/2024)",
+            reason="Final sale.",
+            needed_for=["PA-TC-0004"],
+        ),
+    ]
+    assert not any("ask for the same document" in p for p in gates.closure_problems(ctx))
+
+    # Same year, different registration numbers are also distinct deeds.
+    assert not gates.same_requested_document(
+        "Registered Sale Deed dated 2019 (Doc No. BEL-1-01111/2019)",
+        "Mid-chain sale.",
+        "Registered Sale Deed dated 2019 (Doc No. BEL-1-02222/2019)",
+        "Second 2019 sale.",
+    )
+    # Same year + same document type without conflicting reg numbers IS a duplicate.
+    assert gates.same_requested_document(
+        "Certified copy of registered Sale Deed dated 2019",
+        "Missing deed.",
+        "Registered Sale Deed 2019",
+        "Needed for verification.",
+    )
+

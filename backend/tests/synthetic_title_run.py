@@ -177,12 +177,13 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
     if scenario.finding.startswith(("Two conveyances", "The certified authority")):
         concerns[0]["citations"].append({"doc_id": "SALE", "page": 1, "quote": DEED})
     examined = [doc["doc_id"] for doc in docs if texts[doc["doc_id"]]]
-    review = [
+    transfer_actions = [
         (
             "record_transfer",
             {
                 "transfer_id": "PA-TC-0001",
                 "property": {"survey": "901/4", "extent": scenario.extent, "type": "layout_site"},
+                "connects": {"ok": True},
                 "summary": "The sale concerns Site 14."
                 if scenario.deed
                 else "The sale deed is missing.",
@@ -192,15 +193,16 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
         ),
     ]
     if scenario.succession:
-        sale = review[0][1]
+        sale = transfer_actions[0][1]
         sale.update(transfer_id="PA-TC-0002", connects={"ok": True})
-        review.insert(
+        transfer_actions.insert(
             0,
             (
                 "record_transfer",
                 {
                     "transfer_id": "PA-TC-0001",
                     "property": sale["property"],
+                    "connects": {"ok": True},
                     "summary": "Meera Hegde inherited Site 14 from Leela Hegde.",
                     "documents": [
                         {
@@ -214,16 +216,17 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
             ),
         )
     if scenario.current_records:
-        sale = review[0][1]
+        sale = transfer_actions[0][1]
         sale.update(transfer_id="PA-TC-0002", connects={"ok": True})
         if not incremental:
-            review.insert(
+            transfer_actions.insert(
                 0,
                 (
                     "record_transfer",
                     {
                         "transfer_id": "PA-TC-0001",
                         "property": sale["property"],
+                        "connects": {"ok": True},
                         "summary": "Meera Hegde acquired Site 14 by registered conveyance in 1994.",
                         "documents": [
                             {
@@ -236,6 +239,7 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
                     },
                 ),
             )
+    today_actions = []
     if not incremental:
         current_records = {
             "encumbrances": [("EC", "Encumbrance certificate", "Registered search coverage.")],
@@ -246,7 +250,7 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
                 ("NA", "Conversion order", "The parent parcel permits residential use."),
             ],
         }
-        review.extend(
+        today_actions.extend(
             (
                 "record_property_today",
                 {
@@ -270,21 +274,35 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
             )
             for section in SECTIONS
         )
-    steps = [
-        [
-            ("examine_document", {"doc_id": doc, "focus_questions": ["What parcel does it cover?"]})
-            for doc in (["SALE"] if incremental else texts)
-        ],
-        *([action] for action in review),
-        [("result", {"summary": "Review complete."})],
-    ]
-    if scenario.finding.startswith(("The inquiry was pending", "The February 2019 forfeiture")):
-        steps.insert(1, [("lookup_authority", {"topic": "land_reforms", "event_date": "2020-07-13"})])
+    steps: list[list[tuple[str, dict]]] = []
+    if not incremental:
+        # Stage 2: chain structure check
+        steps.append([("result", {"summary": "Chain structure checked."})])
+    needs_authority = scenario.finding.startswith(
+        ("The inquiry was pending", "The February 2019 forfeiture")
+    )
+    # Stage 3: isolated per-transfer verification
+    for idx, action in enumerate(transfer_actions):
+        if needs_authority and idx == len(transfer_actions) - 1:
+            steps.append(
+                [("lookup_authority", {"topic": "land_reforms", "event_date": "2020-07-13"})]
+            )
+        steps.append([action])
+        steps.append([("result", {"summary": "Transfer recorded."})])
+    # Stage 4: property today and closure
+    if today_actions:
+        steps.extend([action] for action in today_actions)
+        steps.append([("result", {"summary": "Review complete."})])
     certificate = (
         "The title is clear."
         if scenario.opinion == "CLEAR"
         else "The title remains subject to the evidence and limitations recorded."
     )
+    history = ["Meera Hegde conveyed the property to Anika Rao."]
+    if scenario.succession:
+        history.insert(0, "Meera Hegde inherited Site 14 from Leela Hegde.")
+    elif scenario.current_records:
+        history.insert(0, "Meera Hegde acquired Site 14 by registered conveyance in 1994.")
     report = {
         "opinion": scenario.opinion,
         "reasons": [scenario.finding or certificate],
@@ -297,7 +315,7 @@ def mock_verification(scenario, docs, texts, *, incremental=False):
             {"doc_id": doc, "text": "The document concerns the property under review."}
             for doc in examined
         ],
-        "history": ["Meera Hegde conveyed the property to Anika Rao."],
+        "history": history,
         "certificate": certificate,
     }
     return runner.Models(

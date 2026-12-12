@@ -48,6 +48,7 @@ class VerifyDeps:
     sub_usage: RunUsage = field(default_factory=RunUsage)
     examination_failures: dict[str, int] = field(default_factory=dict)
     last_view: str | None = None  # the snapshot the last view_case_file returned
+    current_transfer_id: str | None = None  # target transfer during Stage 3 per-transfer loop
 
     @property
     def gate_context(self) -> GateContext:

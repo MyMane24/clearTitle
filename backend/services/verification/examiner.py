@@ -11,10 +11,14 @@ reuse them.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
+
 from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
 from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.toolsets import FunctionToolset
 
+from backend.config import VERIFY_EXAMINER_CONCURRENCY
 from backend.integrations.llm.observability import AgentObservation, tool_details, tool_purpose
 from backend.logger import get_logger
 from backend.prompts.loader import load_prompt
@@ -25,8 +29,9 @@ from backend.services.verification.case_file import (
     transfer_result,
 )
 from backend.services.verification.deps import VerifyDeps
+from backend.services.verification.gates import unexamined_documents
 from backend.services.verification.pages import locate_quote, split_pages
-from backend.services.verification.tools import transfer_name
+from backend.services.verification.tools import _digest, transfer_name
 
 logger = get_logger(__name__)
 
@@ -137,36 +142,11 @@ def render_report(report: ExaminerReport) -> str:
 examiner_tools = FunctionToolset[VerifyDeps](id="examiner", max_retries=2)
 
 
-@examiner_tools.tool
-async def examine_document(
-    ctx: RunContext[VerifyDeps],
-    doc_id: str,
-    focus_questions: list[str],
-    purpose: str | None = None,
-    transfer_id: str | None = None,
+async def _run_examination(
+    deps: VerifyDeps, doc_id: str, focus_questions: list[str]
 ) -> str:
-    """Have the Document Examiner read a whole document and report every cited fact,
-    every earlier step of title it recites, and anything unexpected. Examine several
-    documents in one turn to run them in parallel. A document already examined
-    returns its saved report; use read_pages for new questions about it.
-
-    Args:
-        doc_id: The document to examine.
-        focus_questions: What you need answered from it, e.g. "Who were all the
-            vendors and in what capacity?".
-        purpose: Optional check: ownership_history, parcel_identity, continuity,
-            transfer_evidence, or current_property_status.
-        transfer_id: Optional case-file transfer the check is for.
-    """
-    deps = ctx.deps
-    entry = deps.case.documents.get(doc_id)
-    if entry is None:
-        tool_details(retry_reason="document_not_in_scope")
-        raise ModelRetry(f"No document {doc_id!r}. Documents: {', '.join(deps.case.documents)}.")
-    tool_details(doc_id=entry.doc_id, document_type=entry.document_type)
-    if any(transfer.id == transfer_id for transfer in deps.case.transfers):
-        tool_details(transfer_id=transfer_id)
-    tool_purpose(purpose, "examine_evidence")
+    """Examine one document end to end, reusing a cached report when text is unchanged."""
+    entry = deps.case.documents[doc_id]
     text = deps.text_of(doc_id)
     fingerprint = text_hash(text)
     if entry.examined and entry.report and entry.text_hash == fingerprint:
@@ -223,6 +203,69 @@ async def examine_document(
         else ""
     )
     return render_report(report) + note
+
+
+async def pre_examine_documents(
+    deps: VerifyDeps,
+    *,
+    concurrency: int = VERIFY_EXAMINER_CONCURRENCY,
+    on_document_done: Callable[[], None] | None = None,
+) -> list[str]:
+    """Examine every unexamined case document in parallel before the Lead starts.
+
+    Already-examined documents are skipped, so incremental runs examine only
+    newly uploaded files. Each document is retried up to ``_MAX_FAILURES`` times
+    on transient schema/run errors before being recorded as a limitation.
+    """
+    pending = unexamined_documents(deps.case)
+    if not pending:
+        return []
+    semaphore = asyncio.Semaphore(max(1, concurrency))
+
+    async def _one(doc_id: str) -> None:
+        async with semaphore:
+            entry = deps.case.documents[doc_id]
+            for _ in range(_MAX_FAILURES):
+                await _run_examination(deps, doc_id, [])
+                if entry.examined or entry.examination_error:
+                    break
+            if on_document_done is not None:
+                on_document_done()
+
+    await asyncio.gather(*(_one(doc_id) for doc_id in pending))
+    return pending
+
+
+@examiner_tools.tool
+async def examine_document(
+    ctx: RunContext[VerifyDeps],
+    doc_id: str,
+    focus_questions: list[str] | None = None,
+    purpose: str | None = None,
+    transfer_id: str | None = None,
+) -> str:
+    """Open a document's full numbered Examiner Report (facts F1, F2, ...), or examine
+    an unexamined document end to end. Saved reports return immediately at zero model
+    cost; use read_pages for targeted follow-up questions on raw pages.
+
+    Args:
+        doc_id: The document to open or examine.
+        focus_questions: Optional questions if the document has not been examined yet.
+        purpose: Optional check: ownership_history, parcel_identity, continuity,
+            transfer_evidence, or current_property_status.
+        transfer_id: Optional case-file transfer the check is for.
+    """
+    deps = ctx.deps
+    entry = deps.case.documents.get(doc_id)
+    if entry is None:
+        tool_details(retry_reason="document_not_in_scope")
+        raise ModelRetry(f"No document {doc_id!r}. Documents: {', '.join(deps.case.documents)}.")
+    tool_details(doc_id=entry.doc_id, document_type=entry.document_type)
+    if any(transfer.id == transfer_id for transfer in deps.case.transfers):
+        tool_details(transfer_id=transfer_id)
+    tool_purpose(purpose, "examine_evidence")
+    reply = await _run_examination(deps, doc_id, focus_questions or [])
+    return reply + _digest(deps)
 
 
 def entry_name(deps: VerifyDeps, doc_id: str) -> str:

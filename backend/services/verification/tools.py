@@ -21,6 +21,7 @@ from pydantic_ai.toolsets import FunctionToolset
 from backend.domain.chain_continuity import name_words
 from backend.integrations.llm.observability import tool_details, tool_purpose
 from backend.schemas.chain import DocumentedTransaction, SourceRef
+from backend.services.verification import skills
 from backend.services.verification.authorities import AUTHORITIES, lookup
 from backend.services.verification.case_file import (
     WINDOW_YEARS,
@@ -49,6 +50,7 @@ from backend.services.verification.gates import (
     connection_problems,
     duplicate_requests,
     proof_problems,
+    same_requested_document,
     unexamined_documents,
     unused_unexpected,
 )
@@ -79,7 +81,11 @@ class NewTransfer(_Input):
     survey_number: str | None = None
     consideration: str | None = None
     summary_points: list[Text] = Field(min_length=1)
-    evidence_status: EvidenceStatus
+    evidence_status: EvidenceStatus = Field(
+        description="Use 'corroborated' with 2+ cited documents (e.g. Death + Surviving Family "
+        "Certificates for succession), 'register_reported' when citing EC/RTC/mutation, or "
+        "'deed_reported'/'recital_reported' when citing a title deed."
+    )
 
 
 class TransferCorrection(_Input):
@@ -258,19 +264,12 @@ def _recorded_elsewhere(case: CaseFile, concern: Concern, key: str) -> str | Non
     return None
 
 
-def _request_years_match(request: Request, doc: ProofDocument) -> bool:
-    years = set(re.findall(r"\b(?:19|20)\d{2}\b", doc.name))
-    requested_years = set(re.findall(r"\b(?:19|20)\d{2}\b", request.document))
-    return not years or not requested_years or not years.isdisjoint(requested_years)
-
-
 def _request_fits_document(request: Request, doc: ProofDocument) -> bool:
-    """The request asks for this one document: same year, same name, not a bundled name."""
+    """The request asks for this one document: same year/number, same name, not bundled."""
     if SEVERAL_DOCUMENTS.search(request.document):
         return False
-    return _request_years_match(request, doc) and (
-        normalize(request.document) == normalize(doc.name)
-        or alike(doc.name, "", request.document, "")
+    return normalize(request.document) == normalize(doc.name) or same_requested_document(
+        doc.name, "", request.document, ""
     )
 
 
@@ -443,7 +442,7 @@ def record_transfer(
     property: Property,
     documents: list[ProofDocument],
     summary: str,
-    connects: Connection | None = None,
+    connects: Connection,
     concerns: list[Concern] | None = None,
     correction: TransferCorrection | None = None,
 ) -> str:
@@ -463,8 +462,9 @@ def record_transfer(
             certificate never proves a transfer) or missing.
         summary: One or two sentences for the buyer: what the transfer is and, for a
             concern or defect, what is wrong.
-        connects: Whether the transferors are the previous transfer's acquirers. Not
-            needed for the root, which is verified on its own instrument.
+        connects: Whether the transferors are the previous transfer's acquirers
+            ({"ok": true} or {"ok": false, "note": "who is missing"}). For the [ROOT]
+            transfer, pass {"ok": true} (ignored by the application).
         concerns: Every problem in this transfer, each once, most serious first.
         correction: Details the chain recorded wrongly (parties, date, number, survey),
             supported by the found documents' citations.
@@ -496,7 +496,10 @@ def record_transfer(
     problems += id_problems("summary", summary) + _short("summary", summary, SUMMARY_MAX)
     problems += id_problems("extent", property.extent)
     if not is_root and connects is None:
-        problems.append("Say whether this transfer connects to the previous one (connects).")
+        problems.append(
+            'Pass connects={"ok": true} if the transferors are the previous transfer\'s '
+            'acquirers, or connects={"ok": false, "note": "who is missing"} if there is a break.'
+        )
     if connects is not None and not is_root:
         if connects.ok:
             previous = window[window.index(transfer) - 1]
@@ -607,11 +610,19 @@ def insert_transfer(
     problems += id_problems("reason", reason)
     same = _same_parties(deps.case, transfer)
     if same is not None:
-        problems.append(
-            f"{same.id} already records a transfer from {', '.join(same.transaction.transferors)} "
-            f"to {', '.join(same.transaction.transferees)}. Do not add it again: record {same.id} "
-            "with record_transfer, putting wrong details (type, date, number) in correction."
-        )
+        if deps.case.before_root(same):
+            problems.append(
+                f"{same.id} already records a transfer from {', '.join(same.transaction.transferors)} "
+                f"to {', '.join(same.transaction.transferees)}, and it is older than the 30-year "
+                f"root ({deps.case.window()[0].id}). Do not insert or record it; start from "
+                f"{deps.case.window()[0].id}."
+            )
+        else:
+            problems.append(
+                f"{same.id} already records a transfer from {', '.join(same.transaction.transferors)} "
+                f"to {', '.join(same.transaction.transferees)}. Do not add it again: record {same.id} "
+                "with record_transfer, putting wrong details (type, date, number) in correction."
+            )
     _require(problems)
     case = deps.case
     index = (
@@ -670,6 +681,9 @@ def set_aside(ctx: RunContext[VerifyDeps], items: list[SetAsideItem]) -> str:
         items: The findings, by document and fact number, with the reason for each.
     """
     deps = ctx.deps
+    pending = [transfer.id for transfer in deps.case.window() if not transfer.recorded]
+    if pending:
+        _require([f"Verify every transfer before setting aside findings: {', '.join(pending)}."])
     open_facts = {(doc_id, number) for doc_id, number, _ in unused_unexpected(deps.case)}
     problems = []
     for item in items:
@@ -691,6 +705,27 @@ def set_aside(ctx: RunContext[VerifyDeps], items: list[SetAsideItem]) -> str:
 # -- Evidence toolset -------------------------------------------------------------
 
 evidence_tools = FunctionToolset[VerifyDeps](id="evidence", max_retries=_TOOL_RETRIES)
+
+
+@evidence_tools.tool_plain
+def load_playbook(names: list[str]) -> str:
+    """Load one or more specialist Karnataka property playbooks by name when a transfer
+    or property-today check triggers them (e.g. ['succession'], ['gpa_and_capacity'],
+    ['encumbrances', 'revenue_records']).
+
+    Args:
+        names: One or more playbook names from the Specialist Playbooks menu.
+    """
+    if not names:
+        available = ", ".join(skills.available_playbooks())
+        raise ModelRetry(f"Specify at least one playbook name. Available: {available}.")
+    text, unknown = skills.load_playbooks(names)
+    if unknown:
+        available = ", ".join(skills.available_playbooks())
+        raise ModelRetry(
+            f"Unknown playbook(s): {', '.join(unknown)}. Available: {available}."
+        )
+    return text
 
 
 @evidence_tools.tool_plain

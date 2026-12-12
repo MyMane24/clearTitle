@@ -20,6 +20,7 @@ from pydantic_ai import Agent, ModelRetry, RunContext, UsageLimits
 from backend.config import VERIFY_REPORT_CALL_BUDGET
 from backend.domain.chain_continuity import name_words
 from backend.integrations.llm.observability import AgentObservation
+from backend.logger import get_logger
 from backend.prompts.loader import load_prompt
 from backend.schemas.due_diligence import (
     DueDiligenceReport,
@@ -44,6 +45,8 @@ from backend.services.verification.tools import (
     transfer_name,
 )
 
+logger = get_logger(__name__)
+
 
 @dataclass
 class ReportDeps:
@@ -54,7 +57,7 @@ report_agent = Agent(
     deps_type=ReportDeps,
     output_type=WrittenReport,
     instructions=load_prompt("verify_report"),
-    retries={"output": 4},
+    retries={"output": 6},
     name="report_writer",
     capabilities=[AgentObservation("report_writer", "write report from the closed case file")],
 )
@@ -220,7 +223,23 @@ def _report_text(report: ExaminerReport) -> str:
 
 def number_problems(case: CaseFile, written: WrittenReport) -> list[str]:
     """Every document, registration, order or survey number written about a document must
-    appear in that document's examiner report: numbers are copied, never made up."""
+    appear in the examined case facts: numbers are copied, never made up."""
+    case_known = _squash(
+        " ".join(
+            [
+                *(
+                    _report_text(entry.report)
+                    for entry in case.documents.values()
+                    if entry.report is not None
+                ),
+                *(
+                    t.transaction.transaction_number or ""
+                    for t in case.transfers
+                    if t.transaction.transaction_number
+                ),
+            ]
+        )
+    )
     problems = []
     for detail in written.document_details:
         entry = case.documents.get(detail.doc_id)
@@ -228,17 +247,29 @@ def number_problems(case: CaseFile, written: WrittenReport) -> list[str]:
             continue
         known = _report_text(entry.report)
         for token in _NUMBER.findall(detail.text):
+            squashed = _squash(token)
             if (
                 len(token) >= 5
                 and any(char.isdigit() for char in token)
                 and not _DATE.fullmatch(token)
-                and _squash(token) not in known
+                and squashed not in known
+                and squashed not in case_known
             ):
                 problems.append(
-                    f"{token!r} in the paragraph on {detail.doc_id} is not in that document's "
-                    "facts. Copy numbers exactly as the facts give them, or leave them out."
+                    f"{token!r} in the paragraph on {detail.doc_id} is not in the examined "
+                    "document facts. Copy numbers exactly as the facts give them, or leave them out."
                 )
     return problems[:6]
+
+
+def history_problems(case: CaseFile, written: WrittenReport) -> list[str]:
+    """Multi-transfer title histories must be written as separate chronological paragraphs."""
+    if len(case.window()) >= 2 and len(written.history) < 2:
+        return [
+            f"history has only {len(written.history)} paragraph for {len(case.window())} transfers. "
+            'Write one paragraph per step in chronological order ("Originally ...", "Thereafter ...").'
+        ]
+    return []
 
 
 def report_problems(case: CaseFile, written: WrittenReport) -> list[str]:
@@ -246,6 +277,7 @@ def report_problems(case: CaseFile, written: WrittenReport) -> list[str]:
     return [
         *opinion_problems(case, written.opinion),
         *length_problems(written),
+        *history_problems(case, written),
         *coverage_problems(case, written),
         *text_problems(written),
         *holder_problems(case, written),
@@ -257,6 +289,7 @@ def report_problems(case: CaseFile, written: WrittenReport) -> list[str]:
 def check_written_report(ctx: RunContext[ReportDeps], written: WrittenReport) -> WrittenReport:
     problems = report_problems(ctx.deps.case, written)
     if problems:
+        logger.warning("report_rejected case_id=%s problems=%s", ctx.deps.case.case_id, problems)
         raise ModelRetry("Fix the report:\n- " + "\n- ".join(problems))
     return written
 
@@ -405,7 +438,7 @@ def report_findings(case: CaseFile) -> list[ReportFinding]:
 
 _FACT_SECTIONS = (
     "instrument", "parties", "schedule", "consideration", "recitals", "encumbrances",
-    "restrictions",
+    "restrictions", "answers", "unexpected",
 )  # fmt: skip
 
 

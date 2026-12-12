@@ -69,6 +69,34 @@ def alike(title: str, detail: str, other_title: str, other_detail: str) -> bool:
 ACTIVE_REQUEST = ("open", "received")
 
 
+_REG_NUMBER = re.compile(r"\b[A-Z]{2,6}(?:-[A-Z0-9]+){2,}\b", re.I)
+
+
+def _years(text: str) -> set[str]:
+    return set(re.findall(r"\b(?:19|20)\d{2}\b", text))
+
+
+def _reg_numbers(text: str) -> set[str]:
+    return {m.group(0).casefold() for m in _REG_NUMBER.finditer(text)}
+
+
+def same_requested_document(
+    first_doc: str, first_reason: str, second_doc: str, second_reason: str
+) -> bool:
+    """True when two request descriptions ask for the same document.
+
+    Requests naming different years (e.g. 2014 vs 2019 sale deed) or different
+    registration numbers (e.g. BEL-1-01111 vs BEL-1-02222) are distinct documents.
+    """
+    years_a, years_b = _years(first_doc), _years(second_doc)
+    if years_a and years_b and years_a.isdisjoint(years_b):
+        return False
+    regs_a, regs_b = _reg_numbers(first_doc), _reg_numbers(second_doc)
+    if regs_a and regs_b and regs_a.isdisjoint(regs_b):
+        return False
+    return alike(first_doc, first_reason, second_doc, second_reason)
+
+
 def duplicate_requests(case: CaseFile) -> list[tuple[str, str]]:
     """Pairs of active requests that ask for the same document."""
     active = [item for item in case.requests if item.status in ACTIVE_REQUEST]
@@ -76,7 +104,7 @@ def duplicate_requests(case: CaseFile) -> list[tuple[str, str]]:
         (first.id, second.id)
         for index, first in enumerate(active)
         for second in active[index + 1 :]
-        if alike(first.document, first.reason, second.document, second.reason)
+        if same_requested_document(first.document, first.reason, second.document, second.reason)
     ]
 
 
@@ -120,9 +148,16 @@ def citation_problems(ctx: GateContext, citations: list[Citation]) -> list[str]:
             problems.append(f"{citation.doc_id} is not a document of this case.")
             continue
         if not entry.examined:
-            problems.append(
-                f"{citation.doc_id} has not been examined end to end; examine it before citing it."
-            )
+            if entry.examination_error:
+                problems.append(
+                    f"{citation.doc_id} could not be examined in this run and cannot be cited; "
+                    "omit it from citations or record a concern instead."
+                )
+            else:
+                problems.append(
+                    f"{citation.doc_id} has not been examined end to end; "
+                    "examine it before citing it."
+                )
             continue
         pages = split_pages(ctx.text_of(citation.doc_id))
         page = locate_quote(citation.quote, pages, citation.page)
@@ -132,10 +167,25 @@ def citation_problems(ctx: GateContext, citations: list[Citation]) -> list[str]:
             citation.quote, citation.page = fact.quote, fact.page
             continue
         if page is None:
-            problems.append(
-                f"The quote {citation.quote[:80]!r} is not in {citation.doc_id}. "
-                "Cite the fact's number (e.g. F3) or copy the exact words from the document."
-            )
+            numbered = re.match(r"\s*\[?F(\d+)\b", citation.quote, re.IGNORECASE)
+            if entry.report is not None and not entry.report.facts():
+                problems.append(
+                    f"{citation.doc_id} has no verified numbered facts in its examiner report, "
+                    f"and {citation.quote[:80]!r} is not in the document. Call "
+                    f"read_pages({citation.doc_id!r}, 1, 8) first and copy exact words from the page."
+                )
+            elif numbered and entry.report is not None:
+                count = len(entry.report.facts())
+                problems.append(
+                    f"Fact F{numbered.group(1)} is not in {citation.doc_id} "
+                    f"(valid: F1-F{count}), and {citation.quote[:80]!r} is not in the document. "
+                    "Cite an existing fact number or copy the exact words from the document."
+                )
+            else:
+                problems.append(
+                    f"The quote {citation.quote[:80]!r} is not in {citation.doc_id}. "
+                    "Cite the fact's number (e.g. F3) or copy the exact words from the document."
+                )
         elif page != citation.page:
             # OCR page markers are often missing; keep the real quote, fix its page.
             citation.page = page
@@ -145,16 +195,24 @@ def citation_problems(ctx: GateContext, citations: list[Citation]) -> list[str]:
 _MIN_FACT_MATCH = 12
 
 
+_FACT_REF = re.compile(
+    r"^\s*(?:(?:instrument|party|schedule|consideration|recital|encumbrance|restriction|answer|"
+    r"unexpected(?:\s+follow\s+up)?)\s+)?\[?F(\d+)\b",
+    re.IGNORECASE,
+)
+
+
 def examiner_fact(report, quote: str):
-    """The examiner fact this citation means, when the Lead cited its number ("F3") or
-    quoted the fact's wording (or a truncated copy of it) instead of the document's words.
+    """The examiner fact this citation means, when the Lead cited its number ("F3"),
+    copied a Case File fact line ("encumbrance F37 p.1: ..."), or quoted the fact's
+    wording instead of the document's words.
 
     Every fact kept in an examiner report already has a quote that was found in the
     document, so citing the fact is citing that quote.
     """
     if report is None:
         return None
-    numbered = re.match(r"\s*\[?F(\d+)\b", quote, re.IGNORECASE)
+    numbered = _FACT_REF.match(quote)
     if numbered:
         facts = report.facts()
         index = int(numbered.group(1)) - 1
@@ -227,6 +285,18 @@ def _only_transfers(ctx: GateContext) -> list[str]:
     ]
 
 
+_VERIFICATION_REGISTER_DOC_TYPES = CHAIN_HISTORY_DOC_TYPES | {
+    "PROPERTY_REGISTER_CARD",
+    "KHATA_EXTRACT",
+    "KHATA_CERTIFICATE",
+    "DEATH_CERTIFICATE",
+    "SURVIVING_FAMILY_MEMBERS_CERTIFICATE",
+    "LEGAL_HEIR_CERTIFICATE",
+    "FAMILY_TREE",
+    "SUCCESSION_CERTIFICATE",
+}
+
+
 def _evidence_status_matches_sources(ctx: GateContext) -> list[str]:
     problems = []
     for transfer in ctx.case.transfers:
@@ -239,13 +309,24 @@ def _evidence_status_matches_sources(ctx: GateContext) -> list[str]:
         cited = {ref.doc_id for ref in transaction.source_refs}
         status = transaction.evidence_status
         if status == "corroborated" and len(cited) < 2:
-            problems.append(f"{transfer.id}: corroborated needs two or more source documents.")
-        elif status == "register_reported" and not types & CHAIN_HISTORY_DOC_TYPES:
-            problems.append(f"{transfer.id}: register_reported needs a history document.")
+            problems.append(
+                f"{transfer.id}: corroborated needs citations from two or more distinct source "
+                "documents (e.g. Death Certificate + Surviving Family Certificate, or + a reciting deed)."
+            )
+        elif status == "register_reported" and not types & _VERIFICATION_REGISTER_DOC_TYPES:
+            problems.append(
+                f"{transfer.id}: register_reported needs a register or official record "
+                "(EC, RTC, mutation, property register card, or official certificate). "
+                'Or set evidence_status="corroborated" with two or more cited documents.'
+            )
         elif status in {"deed_reported", "recital_reported"} and not any(
             is_deed_type(kind) for kind in types
         ):
-            problems.append(f"{transfer.id}: {status} needs a title deed as a source.")
+            problems.append(
+                f"{transfer.id}: {status} needs a title deed as a source. "
+                'Set evidence_status="corroborated" with citations from two or more documents, '
+                "or add a citation from a title deed."
+            )
     return problems
 
 

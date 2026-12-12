@@ -31,6 +31,7 @@ def build_agent_model(model_name: str | None = None, *, provider: str | None = N
     Args:
         model_name: A model for this role, e.g. ``VERIFY_LEAD_MODEL``. Defaults
             to ``CLEARTITLE_AGENT_MODEL``.
+        provider: Optional provider override for this call.
 
     Raises:
         AgentLLMError: The provider is unknown or its API key is not set.
@@ -49,7 +50,9 @@ def build_agent_model(model_name: str | None = None, *, provider: str | None = N
 
 def _openai_model(name: str) -> Model:
     from openai import AsyncOpenAI
+    from pydantic_ai._json_schema import InlineDefsJsonSchemaTransformer
     from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
+    from pydantic_ai.profiles.openai import OpenAIModelProfile
     from pydantic_ai.providers.openai import OpenAIProvider
 
     key = get_provider_key("openai", OPENAI_API_KEY)
@@ -64,9 +67,21 @@ def _openai_model(name: str) -> Model:
     # The GPT-6 Chat Completions backend accepts tool calls with reasoning disabled.
     if name.lower().replace(" ", "-").startswith("gpt-6"):
         settings["openai_reasoning_effort"] = "none"
+    profile = (
+        OpenAIModelProfile(
+            json_schema_transformer=InlineDefsJsonSchemaTransformer,
+            openai_chat_supports_multiple_system_messages=False,
+            openai_chat_supports_document_input=False,
+            supports_tool_return_schema=False,
+            supports_json_schema_output=True,
+        )
+        if OPENAI_API_BASE
+        else None
+    )
     return OpenAIChatModel(
         name,
         provider=OpenAIProvider(openai_client=client),
+        profile=profile,
         settings=settings,
     )
 

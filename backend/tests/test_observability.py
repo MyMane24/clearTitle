@@ -128,6 +128,7 @@ def test_evidence_traces_link_parallel_calls_delegation_and_retry(monkeypatch):
                 {
                     "transfer_id": "private invalid transfer",
                     "property": {"survey": "private property", "type": "agricultural_land"},
+                    "connects": {"ok": True},
                     "documents": [],
                     "summary": "private summary",
                 },

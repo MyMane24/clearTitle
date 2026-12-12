@@ -1,0 +1,5 @@
+## Stage 3 scope (single-transfer isolated desk)
+- You are verifying ONLY the single transfer named in the prompt on an isolated desk.
+- Call load_playbook for any specialist topic triggered by this transfer or property type.
+- Read the full numbered Fact Sheets already shown under OPEN DOCUMENTS below; call examine_document ONLY for additional supporting documents listed under OTHER CASE DOCUMENTS (1-line index), or read_pages for targeted raw-page checks.
+- Call record_transfer for this single transfer, then IMMEDIATELY return final_result once it is saved. Do NOT attempt to verify later transfers or record_property_today here.

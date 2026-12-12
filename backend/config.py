@@ -103,10 +103,12 @@ VERIFY_EXAMINER_MODEL = os.getenv("VERIFY_EXAMINER_MODEL", "") or CLEARTITLE_AGE
 VERIFY_REPORT_MODEL = os.getenv("VERIFY_REPORT_MODEL", "") or CLEARTITLE_AGENT_MODEL
 # Model calls the Lead may make in one run (the Document Examiner makes one call per document).
 VERIFY_LEAD_CALL_BUDGET = max(5, int(os.getenv("VERIFY_LEAD_CALL_BUDGET", "100")))
-VERIFY_REPORT_CALL_BUDGET = max(1, int(os.getenv("VERIFY_REPORT_CALL_BUDGET", "6")))
+VERIFY_REPORT_CALL_BUDGET = max(1, int(os.getenv("VERIFY_REPORT_CALL_BUDGET", "8")))
 # Lead history stays append-only (cache-friendly) until its tool traffic passes this many
 # characters; then older tool results and long arguments are cleared in one go.
-VERIFY_COMPACT_AT_CHARS = max(10000, int(os.getenv("VERIFY_COMPACT_AT_CHARS", "30000")))
+VERIFY_COMPACT_AT_CHARS = max(10000, int(os.getenv("VERIFY_COMPACT_AT_CHARS", "120000")))
+# Maximum concurrent Document Examiner calls during parallel pre-examination.
+VERIFY_EXAMINER_CONCURRENCY = max(1, int(os.getenv("VERIFY_EXAMINER_CONCURRENCY", "4")))
 # A run stops (status incomplete, progress saved) once its estimated model cost passes this.
 VERIFY_RUN_COST_LIMIT_USD = float(os.getenv("VERIFY_RUN_COST_LIMIT_USD", "0.50"))
 

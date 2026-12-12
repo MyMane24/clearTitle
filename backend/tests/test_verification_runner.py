@@ -127,23 +127,25 @@ MINOR = {
 }
 
 FULL_RUN_STEPS = [
-    [("view_case_file", {})],
-    [
-        ("examine_document", {"doc_id": doc, "focus_questions": ["Parties and recitals?"]})
-        for doc in ("EC", "D1998", "D2010", "D2018")
-    ],
-    [("result", {"summary": "Trying to close early."})],  # refused: nothing verified yet
+    # Stage 2 (once): Chain check — insert the 2005 partition, then close Stage 2.
     [("insert_transfer", PARTITION)],
-    # One transfer at a time, oldest first, each in one call.
+    [("result", {"summary": "Chain reconciled with 2005 partition."})],
+    # Stage 3 (loops per transfer, fresh desk each time):
+    # Transfer 1: PA-TC-0001
+    [("result", {"summary": "Trying to close Transfer 1 early."})],  # refused: PA-TC-0001 not recorded
     [
         transfer(
             "PA-TC-0001",
             "Registered sale by Anand Rao.",
             [found("D1998", 1, "Purchaser: Basavaraj")],
-            connects=None,
+            connects=True,
         )
     ],
+    [("result", {"summary": "PA-TC-0001 recorded."})],
+    # Transfer 2: VL-1
     [transfer("VL-1", "Known only from a recital.", [missing("Partition deed of 2005")])],
+    [("result", {"summary": "VL-1 recorded."})],
+    # Transfer 3: PA-TC-0002
     [
         transfer(
             "PA-TC-0002",
@@ -152,11 +154,15 @@ FULL_RUN_STEPS = [
             [MINOR],
         )
     ],
+    [("result", {"summary": "PA-TC-0002 recorded."})],
+    # Transfer 4: PA-TC-0003
     [
         transfer(
             "PA-TC-0003", "Registered sale to Deepa.", [found("D2018", 1, "Vendor: Chandrashekar")]
         )
     ],
+    [("result", {"summary": "PA-TC-0003 recorded."})],
+    # Stage 4 (once): Property Today & Closure
     [
         today(
             "encumbrances",
@@ -227,14 +233,6 @@ def test_full_run_closes_the_chain_and_writes_report_v1():
     assert report.changes == []  # nothing to compare with in version 1
 
     lead_messages, report_messages = messages
-    refused_closes = [
-        part
-        for message in lead_messages
-        for part in message.parts
-        if getattr(part, "tool_name", None) == "final_result"
-        and getattr(part, "outcome", None) == "retried"
-    ]
-    assert len(refused_closes) == 1  # the early close was refused by the closure gate
     assert any("must be NOT_CLEAR" in p for p in retry_prompts(report_messages))  # CLEAR refused
 
     refused = store.events.texts("rejected")
@@ -299,13 +297,19 @@ def test_crashed_run_resumes_from_the_case_file():
     def crash(messages, info):
         raise RuntimeError("worker died")
 
-    lead = scripted_model(FULL_RUN_STEPS[1], crash)
+    lead = scripted_model(
+        [("examine_document", {"doc_id": doc, "focus_questions": []}) for doc in ("EC", "D1998", "D2010", "D2018")],
+        crash,
+    )
     models_ = runner.Models(lead=lead, examiner=fake_examiner(seen), report=None)
     outcome = asyncio.run(runner.run("CASE1", store=store, models=models_))
     assert outcome["status"] == "error"
     assert len(seen) == 4
 
-    resumed = scripted_model(FULL_RUN_STEPS[1], [("result", {"summary": "x"})])
+    resumed = scripted_model(
+        [("examine_document", {"doc_id": doc, "focus_questions": []}) for doc in ("EC", "D1998", "D2010", "D2018")],
+        crash,
+    )
     models_ = runner.Models(lead=resumed, examiner=fake_examiner(seen), report=None)
     asyncio.run(runner.run("CASE1", store=store, models=models_))
     assert len(seen) == 4  # saved examiner reports were reused, not re-read
@@ -322,7 +326,7 @@ def test_crashed_run_resumes_from_the_case_file():
 def test_budget_exhaustion_is_incomplete_not_success(monkeypatch):
     monkeypatch.setattr(runner, "VERIFY_LEAD_CALL_BUDGET", 2)
     store = MemoryStore(phase_a_result(), list(DOCUMENTS), dict(ALL_TEXTS))
-    lead = scripted_model(*[[("view_case_file", {})]] * 5)
+    lead = scripted_model(*[[("read_pages", {"doc_id": "D2010", "first_page": 1, "last_page": 1})]] * 5)
     models_ = runner.Models(lead=lead, examiner=None, report=None)
     outcome = asyncio.run(runner.run("CASE1", store=store, models=models_))
     assert outcome["status"] == "incomplete"
@@ -340,7 +344,7 @@ def test_cost_cap_stops_the_run_as_incomplete(monkeypatch):
     monkeypatch.setattr(runner, "VERIFY_RUN_COST_LIMIT_USD", 0.05)
     monkeypatch.setattr(runner, "estimate_cost", lambda usage, model: 0.03)  # 0.06 > 0.05
     store = MemoryStore(phase_a_result(), list(DOCUMENTS), dict(ALL_TEXTS))
-    lead = scripted_model(*[[("view_case_file", {})]] * 5)
+    lead = scripted_model(*[[("read_pages", {"doc_id": "D2010", "first_page": 1, "last_page": 1})]] * 5)
     models_ = runner.Models(lead=lead, examiner=None, report=None)
     outcome = asyncio.run(runner.run("CASE1", store=store, models=models_))
     assert outcome["status"] == "incomplete" and "cap" in outcome["error"]

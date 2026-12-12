@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import date
 
 from pydantic_ai import UsageLimits
 from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
@@ -29,11 +30,22 @@ from backend.integrations.llm.agent_llm import AgentLLMError
 from backend.logger import get_logger
 from backend.services.agent_model_settings import AgentModelSelection, model_override
 from backend.services.verification import case_file as cf
-from backend.services.verification.agents import lead_agent
-from backend.services.verification.context import render_case_file
+from backend.services.verification.agents import (
+    chain_check_agent,
+    property_today_agent,
+    transfer_agent,
+)
+from backend.services.verification.context import (
+    render_case_file,
+    render_chain_check_prompt,
+    render_property_today_prompt,
+    render_transfer_prompt,
+)
 from backend.services.verification.cost import CostLimitError, estimate_cost
 from backend.services.verification.deps import TextCache, VerifyDeps
 from backend.services.verification.events import record_node
+from backend.services.verification.examiner import pre_examine_documents
+from backend.services.verification.gates import closure_problems, unexamined_documents
 from backend.services.verification.report import basis, write_report
 from backend.services.verification.store import Store
 
@@ -151,13 +163,15 @@ def task_prompt(
     arrived = [item for item in case.requests if item.status == "received"]
     if fresh:
         lines = [
-            "Verify the title chain of this case from the beginning. Examine every document "
-            "yourself; no earlier examination or finding is carried over."
+            "Verify the title chain of this case from the beginning. Case documents have been "
+            "examined into the Case File below; open any document's full numbered report with "
+            "examine_document, load relevant specialist playbooks with load_playbook as each "
+            "transfer requires, and verify transfers oldest first."
         ]
     elif kind == "incremental" and arrived:
         lines = [
-            "The buyer uploaded documents for these requests. Examine each new document, then "
-            "record again every transfer (or part of the property today) the request is for: "
+            "The buyer uploaded documents for these requests. Open each new document's report, "
+            "then record again every transfer (or part of the property today) the request is for: "
             "mark the document found if it proves what was needed, or keep it missing if it "
             "does not. Then close. Do not re-examine unchanged documents.",
             *(
@@ -173,7 +187,9 @@ def task_prompt(
         ]
     if notes:
         lines += ["", "Changes since the last run:", *(f"- {note}" for note in notes)]
-    return "\n".join([*lines, "", render_case_file(case, deps.gate_context, lean=True)])
+    return "\n".join(
+        [f"Today's date: {date.today().isoformat()}.", "", *lines, "", render_case_file(case, deps.gate_context, lean=False)]
+    )
 
 
 async def run(
@@ -196,24 +212,101 @@ async def run(
         emit=emit,
     )
     version = store.save_case_file(case, version)
-    agent_run = None
+    lead_usage = RunUsage()
     status, error, result = ERROR, None, {}
     emit("run", f"Verification started ({'fresh' if fresh else kind})", run_id)
     try:
         if models is None:
             models = default_models()
         deps.examiner_model = models.examiner
-        async with lead_agent.iter(
-            task_prompt(case, deps, kind, notes, fresh),
-            deps=deps,
-            model=models.lead,
-            usage_limits=UsageLimits(request_limit=VERIFY_LEAD_CALL_BUDGET),
-        ) as agent_run:
-            async for node in agent_run:
-                record_node(node, emit)
-                version = store.save_case_file(case, version)
-                check_cost(agent_run.usage, deps.sub_usage, models.selection)
-            closing = agent_run.result.output.summary
+
+        def _save_progress() -> None:
+            nonlocal version
+            version = store.save_case_file(case, version)
+
+        async def _run_stage(agent, prompt: str, *, max_calls: int | None = None) -> str:
+            remaining = VERIFY_LEAD_CALL_BUDGET - lead_usage.requests
+            if remaining <= 0:
+                raise UsageLimitExceeded(f"The next request would exceed the request_limit of {VERIFY_LEAD_CALL_BUDGET}")
+            limit = min(remaining, max_calls) if max_calls is not None else remaining
+            async with agent.iter(
+                prompt,
+                deps=deps,
+                model=models.lead,
+                usage_limits=UsageLimits(request_limit=limit),
+            ) as stage_run:
+                async for node in stage_run:
+                    record_node(node, emit)
+                    _save_progress()
+                    combined = RunUsage()
+                    combined.incr(lead_usage)
+                    combined.incr(stage_run.usage)
+                    check_cost(combined, deps.sub_usage, models.selection)
+                lead_usage.incr(stage_run.usage)
+                return stage_run.result.output.summary
+
+        # Stage 1 (once): parallel pre-examination of any unread documents.
+        pending_docs = unexamined_documents(case)
+        if models.examiner is not None and pending_docs:
+            emit("run", f"Examining {len(pending_docs)} document(s) in parallel", run_id)
+            await pre_examine_documents(deps, on_document_done=_save_progress)
+            check_cost(lead_usage, deps.sub_usage, models.selection)
+
+        arrived = [item for item in case.requests if item.status == "received"]
+        is_incremental = kind == "incremental" and bool(arrived)
+        closing = ""
+
+        # Stage 2 (once, full runs only): reconcile the 30-year chain structure.
+        if not is_incremental and not any(t.recorded for t in case.window()):
+            emit("run", "Checking 30-year title chain structure", run_id)
+            closing = await _run_stage(
+                chain_check_agent,
+                render_chain_check_prompt(case, deps.gate_context),
+                max_calls=8,
+            )
+
+        # Stage 3 (loops ONLY over transfers to verify, fresh desk per transfer).
+        if is_incremental:
+            needed_ids = {ref for item in arrived for ref in item.needed_for}
+            targets = [t for t in case.window() if t.id in needed_ids or not t.recorded]
+            for target in targets:
+                deps.current_transfer_id = target.id
+                try:
+                    closing = await _run_stage(
+                        transfer_agent,
+                        render_transfer_prompt(case, target, deps.gate_context, notes=notes),
+                        max_calls=12,
+                    )
+                finally:
+                    deps.current_transfer_id = None
+        else:
+            max_passes = max(20, len(case.transfers) * 3)
+            for _ in range(max_passes):
+                next_transfer = next((t for t in case.window() if not t.recorded), None)
+                if next_transfer is None:
+                    break
+                deps.current_transfer_id = next_transfer.id
+                try:
+                    closing = await _run_stage(
+                        transfer_agent,
+                        render_transfer_prompt(case, next_transfer, deps.gate_context, notes=notes),
+                        max_calls=12,
+                    )
+                finally:
+                    deps.current_transfer_id = None
+
+        # Stage 4 (once): Property Today & Closure (or when incremental upload targets a section).
+        section_arrived = any(
+            ref in cf.SECTIONS for item in arrived for ref in item.needed_for
+        )
+        if section_arrived or closure_problems(deps.gate_context):
+            emit("run", "Checking property today and closing case file", run_id)
+            closing = await _run_stage(
+                property_today_agent,
+                render_property_today_prompt(case, deps.gate_context, notes=notes),
+                max_calls=20,
+            )
+
         emit("run", "All checks closed. Writing the due diligence report.", run_id)
         previous = store.latest_report(case_id)
         report = await write_report(
@@ -248,7 +341,6 @@ async def run(
             store.save_case_file(case, version)
         except Exception:
             logger.exception("case_file_save_failed case_id=%s", case_id)
-        lead_usage = agent_run.usage if agent_run is not None else RunUsage()
         usage = {
             "lead_requests": lead_usage.requests,
             "sub_requests": deps.sub_usage.requests,
